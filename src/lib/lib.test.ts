@@ -1,0 +1,378 @@
+import { billStatus, nextDueAfterPay, statusLabel } from './bills';
+import { addDays, addMonthsClamped, diffDays, isDayKey, monthEnd, relativeDay, shiftMonth } from './dates';
+import { buildRound } from './game';
+import {
+  categoryBreakdown,
+  checkedInDays,
+  dailySeries,
+  monthToDateCompare,
+  safeToSpend,
+  streak,
+} from './insights';
+import { mascotSay, moodForScore, type MascotFacts } from './mascot';
+import {
+  formatINR,
+  formatRupees,
+  isValidAmount,
+  keypadDisplay,
+  keypadPress,
+  keypadToPaise,
+  paiseToKeypad,
+  type KeypadKey,
+} from './money';
+import { NOTES, noteForDay } from './notes';
+import type { Tx } from './types';
+
+let nextId = 1;
+const tx = (day: string, rupees: number, categoryId = 1): Tx => ({
+  id: nextId++,
+  amount: rupees * 100,
+  categoryId,
+  note: '',
+  day,
+  createdAt: 0,
+  billId: null,
+});
+
+const type = (keys: string) =>
+  keys.split('').reduce((text, key) => keypadPress(text, (key === '<' ? 'del' : key) as KeypadKey), '');
+
+describe('dates', () => {
+  test('addDays crosses month and year ends', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDays('2028-03-01', -1)).toBe('2028-02-29');
+  });
+
+  test('diffDays counts forward as positive', () => {
+    expect(diffDays('2026-12-25', '2027-01-01')).toBe(7);
+    expect(diffDays('2027-01-01', '2026-12-25')).toBe(-7);
+  });
+
+  test('shiftMonth wraps years in both directions', () => {
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01');
+    expect(shiftMonth('2026-01', -1)).toBe('2025-12');
+    expect(shiftMonth('2026-03', -15)).toBe('2024-12');
+  });
+
+  test('addMonthsClamped lands on the last day of short months and recovers the anchor', () => {
+    expect(addMonthsClamped('2027-01-31', 1, 31)).toBe('2027-02-28');
+    expect(addMonthsClamped('2027-02-28', 1, 31)).toBe('2027-03-31');
+  });
+
+  test('rejects malformed and impossible day keys', () => {
+    expect(isDayKey('2026-02-30')).toBe(false);
+    expect(isDayKey('2026-2-3')).toBe(false);
+    expect(isDayKey('2028-02-29')).toBe(true);
+    expect(() => addDays('nope', 1)).toThrow('Invalid day key');
+  });
+
+  test('relativeDay names today and yesterday, otherwise weekday and date', () => {
+    expect(relativeDay('2026-12-31', '2026-12-31')).toBe('Today');
+    expect(relativeDay('2026-12-30', '2026-12-31')).toBe('Yesterday');
+    expect(relativeDay('2026-12-25', '2026-12-31')).toBe('Fri, 25 Dec');
+  });
+
+  test('monthEnd knows leap years', () => {
+    expect(monthEnd('2028-02')).toBe('2028-02-29');
+  });
+});
+
+describe('money', () => {
+  test('formats with Indian digit grouping', () => {
+    expect(formatINR(0)).toBe('₹0');
+    expect(formatINR(99_900)).toBe('₹999');
+    expect(formatINR(1_234_567_00)).toBe('₹12,34,567');
+    expect(formatINR(1_00_000_00)).toBe('₹1,00,000');
+  });
+
+  test('shows paise only when present, and keeps the sign outside the symbol', () => {
+    expect(formatINR(1250)).toBe('₹12.50');
+    expect(formatINR(1205)).toBe('₹12.05');
+    expect(formatINR(-45_000)).toBe('-₹450');
+    expect(formatINR(45_000, { sign: true })).toBe('+₹450');
+  });
+
+  test('keypad builds amounts and never holds more than two decimals', () => {
+    expect(type('120')).toBe('120');
+    expect(type('12.345')).toBe('12.34');
+    expect(type('.5')).toBe('0.5');
+    expect(type('1..2')).toBe('1.2');
+  });
+
+  test('keypad drops leading zeros, deletes, and caps at seven digits', () => {
+    expect(type('007')).toBe('7');
+    expect(type('12<')).toBe('1');
+    expect(type('<')).toBe('');
+    expect(type('123456789')).toBe('1234567');
+  });
+
+  test('keypad text converts to paise and back', () => {
+    expect(keypadToPaise('')).toBe(0);
+    expect(keypadToPaise('12.5')).toBe(1250);
+    expect(keypadToPaise('12.')).toBe(1200);
+    expect(keypadToPaise('0.07')).toBe(7);
+    expect(paiseToKeypad(1250)).toBe('12.50');
+    expect(paiseToKeypad(45_000)).toBe('450');
+    expect(keypadToPaise(paiseToKeypad(1_999_99))).toBe(1_999_99);
+  });
+
+  test('keypad display groups digits while keeping what was typed', () => {
+    expect(keypadDisplay('')).toBe('0');
+    expect(keypadDisplay('125000.')).toBe('1,25,000.');
+  });
+
+  test('amount validation rejects zero, negatives, fractions and absurd values', () => {
+    expect(isValidAmount(1)).toBe(true);
+    expect(isValidAmount(0)).toBe(false);
+    expect(isValidAmount(-5)).toBe(false);
+    expect(isValidAmount(1.5)).toBe(false);
+    expect(isValidAmount(1e12)).toBe(false);
+  });
+});
+
+describe('bills', () => {
+  test('monthly bill moves to the same date next month', () => {
+    const bill = { every: 1, unit: 'month' as const, anchorDay: 5, nextDue: '2026-12-05' };
+    expect(nextDueAfterPay(bill, '2026-12-03')).toBe('2027-01-05');
+  });
+
+  test('monthly bill paid very late skips the cycles already missed', () => {
+    const bill = { every: 1, unit: 'month' as const, anchorDay: 5, nextDue: '2026-09-05' };
+    expect(nextDueAfterPay(bill, '2026-12-10')).toBe('2027-01-05');
+  });
+
+  test('bill paid on a later due date does not come due again the same day', () => {
+    const bill = { every: 1, unit: 'month' as const, anchorDay: 5, nextDue: '2026-11-05' };
+    expect(nextDueAfterPay(bill, '2026-12-05')).toBe('2027-01-05');
+  });
+
+  test('bill anchored on the 31st survives February', () => {
+    const jan = { every: 1, unit: 'month' as const, anchorDay: 31, nextDue: '2027-01-31' };
+    const feb = nextDueAfterPay(jan, '2027-01-31');
+    expect(feb).toBe('2027-02-28');
+    expect(nextDueAfterPay({ ...jan, nextDue: feb }, feb)).toBe('2027-03-31');
+  });
+
+  test('prepaid recharge restarts from the day it is paid', () => {
+    const bill = { every: 28, unit: 'day' as const, anchorDay: 1, nextDue: '2026-12-01' };
+    expect(nextDueAfterPay(bill, '2026-12-04')).toBe('2027-01-01');
+  });
+
+  test('status and label', () => {
+    expect(billStatus('2026-12-29', '2026-12-31')).toEqual({ kind: 'overdue', days: 2 });
+    expect(billStatus('2026-12-31', '2026-12-31').kind).toBe('today');
+    expect(billStatus('2027-01-02', '2026-12-31').kind).toBe('soon');
+    expect(billStatus('2027-01-20', '2026-12-31').kind).toBe('later');
+    expect(statusLabel({ kind: 'overdue', days: 1 })).toBe('1 day late');
+    expect(statusLabel({ kind: 'soon', days: 1 })).toBe('Due tomorrow');
+  });
+});
+
+describe('safe to spend', () => {
+  const budget = 30_000_00;
+
+  test('splits the untouched budget over the days left, today included', () => {
+    const result = safeToSpend(budget, [], [], '2026-11-01');
+    expect(result.daysLeft).toBe(30);
+    expect(result.allowance).toBe(1_000_00);
+    expect(result.leftToday).toBe(1_000_00);
+  });
+
+  test('today’s spending reduces today, not the allowance it is measured against', () => {
+    const result = safeToSpend(budget, [tx('2026-11-01', 400)], [], '2026-11-01');
+    expect(result.allowance).toBe(1_000_00);
+    expect(result.leftToday).toBe(600_00);
+  });
+
+  test('earlier overspending shrinks every remaining day', () => {
+    const result = safeToSpend(budget, [tx('2026-11-01', 15_500)], [], '2026-11-02');
+    expect(result.allowance).toBe(500_00);
+  });
+
+  test('holds back unpaid bills due this month, including overdue ones, but not next month’s', () => {
+    const bills = [
+      { amount: 2_000_00, nextDue: '2026-11-20' },
+      { amount: 900_00, nextDue: '2026-10-28' },
+      { amount: 5_000_00, nextDue: '2026-12-02' },
+    ];
+    const result = safeToSpend(budget, [], bills, '2026-11-01');
+    expect(result.reserved).toBe(2_900_00);
+    expect(result.monthLeft).toBe(27_100_00);
+  });
+
+  test('goes negative when today is overspent', () => {
+    const result = safeToSpend(budget, [tx('2026-11-30', 2_500)], [], '2026-11-30');
+    expect(result.daysLeft).toBe(1);
+    expect(result.leftToday).toBe(27_500_00);
+    expect(safeToSpend(1_000_00, [tx('2026-11-30', 2_500)], [], '2026-11-30').leftToday).toBe(-1_500_00);
+  });
+
+  test('ignores other months', () => {
+    const result = safeToSpend(budget, [tx('2026-10-31', 9_000)], [], '2026-11-01');
+    expect(result.spentMonth).toBe(0);
+  });
+});
+
+describe('insights', () => {
+  const txs = [
+    tx('2026-12-01', 300, 1),
+    tx('2026-12-01', 200, 2),
+    tx('2026-12-15', 500, 1),
+    tx('2026-11-10', 1_000, 3),
+    tx('2026-11-20', 400, 3),
+  ];
+
+  test('category breakdown is sorted by total with shares that add to one', () => {
+    const rows = categoryBreakdown(txs, '2026-12');
+    expect(rows.map((r) => r.categoryId)).toEqual([1, 2]);
+    expect(rows[0]?.total).toBe(800_00);
+    expect(rows.reduce((s, r) => s + r.share, 0)).toBeCloseTo(1);
+  });
+
+  test('category breakdown of an empty month is empty', () => {
+    expect(categoryBreakdown(txs, '2026-01')).toEqual([]);
+  });
+
+  test('daily series has one slot per day', () => {
+    const series = dailySeries(txs, '2026-12');
+    expect(series).toHaveLength(31);
+    expect(series[0]).toBe(500_00);
+    expect(series[14]).toBe(500_00);
+    expect(series[30]).toBe(0);
+  });
+
+  test('month to date compares the same number of days', () => {
+    expect(monthToDateCompare(txs, '2026-12-15')).toEqual({
+      current: 1_000_00,
+      previous: 1_000_00,
+      throughDay: 15,
+    });
+  });
+
+  test('streak counts back from today, and survives a day not yet logged', () => {
+    const days = new Set(['2026-12-28', '2026-12-29', '2026-12-30']);
+    expect(streak(days, '2026-12-30')).toBe(3);
+    expect(streak(days, '2026-12-31')).toBe(3);
+    expect(streak(days, '2027-01-01')).toBe(0);
+    expect(streak(new Set(), '2026-12-31')).toBe(0);
+  });
+
+  test('no-spend days count as check-ins', () => {
+    const days = checkedInDays([tx('2026-12-30', 50)], ['2026-12-31']);
+    expect(streak(days, '2026-12-31')).toBe(2);
+  });
+});
+
+describe('game', () => {
+  const contenders = [
+    { id: 1, label: 'Food', total: 500 },
+    { id: 2, label: 'Travel', total: 300 },
+    { id: 3, label: 'Fun', total: 300 },
+    { id: 4, label: 'Rent', total: 0 },
+  ];
+
+  test('every question has a correct answer and no ties', () => {
+    const round = buildRound(contenders, 20261231);
+    expect(round.length).toBe(2);
+    for (const q of round) {
+      expect(q.a.total).not.toBe(q.b.total);
+      expect(q[q.answer].total).toBeGreaterThan(q[q.answer === 'a' ? 'b' : 'a'].total);
+    }
+  });
+
+  test('same seed gives the same round', () => {
+    expect(buildRound(contenders, 7)).toEqual(buildRound(contenders, 7));
+  });
+
+  test('returns nothing when fewer than three categories have spending', () => {
+    expect(buildRound(contenders.slice(1), 7)).toEqual([]);
+  });
+
+  test('caps a round at five questions', () => {
+    const many = Array.from({ length: 8 }, (_, i) => ({ id: i, label: `c${i}`, total: (i + 1) * 10 }));
+    expect(buildRound(many, 1)).toHaveLength(5);
+  });
+});
+
+describe('notes', () => {
+  test('gives a note for any day, before or after the epoch', () => {
+    expect(NOTES).toContain(noteForDay('2025-06-01'));
+    expect(NOTES).toContain(noteForDay('2031-06-01'));
+  });
+
+  test('changes from one day to the next', () => {
+    expect(noteForDay('2026-12-31')).not.toBe(noteForDay('2027-01-01'));
+  });
+
+  test('no note uses an em dash', () => {
+    expect(NOTES.some((note) => note.includes('\u2014'))).toBe(false);
+  });
+});
+
+describe('headline rupees', () => {
+  test('drops paise by rounding down, including below zero', () => {
+    expect(formatRupees(24_735_50)).toBe('₹24,735');
+    expect(formatRupees(-150_50)).toBe('-₹151');
+  });
+});
+
+describe('safe to spend with bills paid today', () => {
+  test('paying a held-back bill leaves today’s figure unchanged', () => {
+    const budget = 30_000_00;
+    const rent = { amount: 15_000_00, nextDue: '2026-11-05' };
+    const before = safeToSpend(budget, [], [rent], '2026-11-01');
+    const payment: Tx = { ...tx('2026-11-01', 15_000), billId: 7 };
+    const after = safeToSpend(budget, [payment], [], '2026-11-01');
+    expect(before.leftToday).toBe(500_00);
+    expect(after.leftToday).toBe(500_00);
+    expect(after.spentToday).toBe(15_000_00);
+  });
+});
+
+describe('mascot', () => {
+  const base: MascotFacts = {
+    hasHistory: true,
+    hasBudget: true,
+    leftToday: 500_50,
+    loggedToday: 2,
+    noSpendMarked: false,
+    streak: 1,
+    overdueBills: 0,
+  };
+
+  test('introduces itself before anything is logged', () => {
+    expect(mascotSay({ ...base, hasHistory: false, loggedToday: 0 })).toMatchObject({ mood: 'calm' });
+  });
+
+  test('an overdue bill outranks everything else', () => {
+    const say = mascotSay({ ...base, overdueBills: 2, leftToday: -100, streak: 9 });
+    expect(say.mood).toBe('worried');
+    expect(say.line).toContain('2 bills are');
+  });
+
+  test('overspending is stated in whole rupees, never understated', () => {
+    const say = mascotSay({ ...base, leftToday: -1_499_50 });
+    expect(say.mood).toBe('worried');
+    expect(say.line).toContain('₹1,500');
+  });
+
+  test('a streak is only mentioned once it is three days long', () => {
+    expect(mascotSay({ ...base, streak: 2 }).line).toContain('₹500 still safe');
+    expect(mascotSay({ ...base, streak: 3 })).toMatchObject({ mood: 'proud' });
+  });
+
+  test('sleepy when nothing is logged today, proud on a marked no-spend day', () => {
+    expect(mascotSay({ ...base, loggedToday: 0 }).mood).toBe('sleepy');
+    expect(mascotSay({ ...base, loggedToday: 0, noSpendMarked: true }).mood).toBe('proud');
+  });
+
+  test('without a budget it points to setting one and quotes no figure', () => {
+    expect(mascotSay({ ...base, hasBudget: false }).line).not.toContain('₹');
+  });
+
+  test('game mood follows the score', () => {
+    expect(moodForScore(5, 5)).toBe('proud');
+    expect(moodForScore(3, 5)).toBe('happy');
+    expect(moodForScore(1, 5)).toBe('worried');
+  });
+});
