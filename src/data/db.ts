@@ -1,0 +1,305 @@
+import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
+
+import type { Bill, BillUnit, Category, Goal, GoalEntry, Tx } from '@/lib/types';
+
+const SCHEMA_VERSION = 1;
+
+const DEFAULT_CATEGORIES: readonly (readonly [name: string, icon: string, color: string])[] = [
+  ['Food', 'food', '#D9482B'],
+  ['Groceries', 'basket', '#2F8F4E'],
+  ['Transport', 'transit', '#2F6BD8'],
+  ['Shopping', 'bag', '#C73E86'],
+  ['Bills', 'receipt', '#B07508'],
+  ['Rent', 'home', '#16807F'],
+  ['Health', 'health', '#7453C4'],
+  ['Fun', 'ticket', '#6B7F12'],
+  ['Recharge', 'phone', '#8A5A2B'],
+  ['Other', 'dots', '#646B78'],
+];
+
+let opening: Promise<SQLiteDatabase> | null = null;
+
+/** One shared connection. A failed open is not cached, so a retry can succeed. */
+export function getDb(): Promise<SQLiteDatabase> {
+  if (!opening) {
+    opening = open().catch((error: unknown) => {
+      opening = null;
+      throw error;
+    });
+  }
+  return opening;
+}
+
+async function open(): Promise<SQLiteDatabase> {
+  const db = await openDatabaseAsync('pennary.db');
+  await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+  await migrate(db);
+  return db;
+}
+
+async function migrate(db: SQLiteDatabase): Promise<void> {
+  const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  if (!row) throw new Error('Could not read the database version');
+  if (row.user_version > SCHEMA_VERSION) {
+    throw new Error('This data was saved by a newer version of the app. Update the app to open it.');
+  }
+  if (row.user_version === SCHEMA_VERSION) return;
+
+  // Each future version adds its own `if (row.user_version < n)` step inside this transaction.
+  await db.withTransactionAsync(async () => {
+    await db.execAsync(`
+      CREATE TABLE categories (
+        id INTEGER PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        icon TEXT NOT NULL,
+        color TEXT NOT NULL,
+        archived INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE bills (
+        id INTEGER PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        amount INTEGER NOT NULL CHECK (amount > 0),
+        category_id INTEGER NOT NULL REFERENCES categories(id),
+        every INTEGER NOT NULL CHECK (every > 0),
+        unit TEXT NOT NULL CHECK (unit IN ('day', 'month')),
+        anchor_day INTEGER NOT NULL,
+        next_due TEXT NOT NULL
+      );
+      CREATE TABLE transactions (
+        id INTEGER PRIMARY KEY NOT NULL,
+        amount INTEGER NOT NULL CHECK (amount > 0),
+        category_id INTEGER NOT NULL REFERENCES categories(id),
+        note TEXT NOT NULL DEFAULT '',
+        day TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        bill_id INTEGER REFERENCES bills(id) ON DELETE SET NULL
+      );
+      CREATE INDEX transactions_day ON transactions(day);
+      CREATE TABLE goals (
+        id INTEGER PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        target INTEGER NOT NULL CHECK (target > 0),
+        icon TEXT NOT NULL
+      );
+      CREATE TABLE goal_entries (
+        id INTEGER PRIMARY KEY NOT NULL,
+        goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+        amount INTEGER NOT NULL CHECK (amount <> 0),
+        day TEXT NOT NULL
+      );
+      CREATE TABLE no_spend_days (day TEXT PRIMARY KEY NOT NULL);
+      CREATE TABLE settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
+    `);
+    for (const [name, icon, color] of DEFAULT_CATEGORIES) {
+      await db.runAsync('INSERT INTO categories (name, icon, color) VALUES (?, ?, ?)', name, icon, color);
+    }
+    await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+  });
+}
+
+type CategoryRow = { id: number; name: string; icon: string; color: string; archived: number };
+type TxRow = {
+  id: number;
+  amount: number;
+  category_id: number;
+  note: string;
+  day: string;
+  created_at: number;
+  bill_id: number | null;
+};
+type BillRow = {
+  id: number;
+  name: string;
+  amount: number;
+  category_id: number;
+  every: number;
+  unit: BillUnit;
+  anchor_day: number;
+  next_due: string;
+};
+type GoalEntryRow = { id: number; goal_id: number; amount: number; day: string };
+
+export type Snapshot = {
+  categories: Category[];
+  txs: Tx[];
+  bills: Bill[];
+  goals: Goal[];
+  goalEntries: GoalEntry[];
+  noSpendDays: string[];
+  settings: Record<string, string>;
+};
+
+// ponytail: loads every row into memory. Fine for years of personal logging;
+// page transactions by month if a database ever passes ~50k rows.
+export async function loadAll(): Promise<Snapshot> {
+  const db = await getDb();
+  const [categories, txs, bills, goals, goalEntries, noSpend, settings] = await Promise.all([
+    db.getAllAsync<CategoryRow>('SELECT * FROM categories ORDER BY id'),
+    db.getAllAsync<TxRow>('SELECT * FROM transactions ORDER BY day DESC, created_at DESC, id DESC'),
+    db.getAllAsync<BillRow>('SELECT * FROM bills ORDER BY next_due'),
+    db.getAllAsync<Goal>('SELECT * FROM goals ORDER BY id'),
+    db.getAllAsync<GoalEntryRow>('SELECT * FROM goal_entries ORDER BY id'),
+    db.getAllAsync<{ day: string }>('SELECT day FROM no_spend_days'),
+    db.getAllAsync<{ key: string; value: string }>('SELECT key, value FROM settings'),
+  ]);
+  return {
+    categories: categories.map((c) => ({ ...c, archived: c.archived === 1 })),
+    txs: txs.map(toTx),
+    bills: bills.map(toBill),
+    goals,
+    goalEntries: goalEntries.map((e) => ({ id: e.id, goalId: e.goal_id, amount: e.amount, day: e.day })),
+    noSpendDays: noSpend.map((r) => r.day),
+    settings: Object.fromEntries(settings.map((s) => [s.key, s.value])),
+  };
+}
+
+const toTx = (r: TxRow): Tx => ({
+  id: r.id,
+  amount: r.amount,
+  categoryId: r.category_id,
+  note: r.note,
+  day: r.day,
+  createdAt: r.created_at,
+  billId: r.bill_id,
+});
+
+const toBill = (r: BillRow): Bill => ({
+  id: r.id,
+  name: r.name,
+  amount: r.amount,
+  categoryId: r.category_id,
+  every: r.every,
+  unit: r.unit,
+  anchorDay: r.anchor_day,
+  nextDue: r.next_due,
+});
+
+export type NewTx = Omit<Tx, 'id'>;
+export type NewBill = Omit<Bill, 'id'>;
+
+let queue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Runs writes one at a time. expo-sqlite transactions are not exclusive, so two
+ * overlapping writes could otherwise share, or be rolled back by, each other's transaction.
+ */
+function write<T>(work: (db: SQLiteDatabase) => Promise<T>): Promise<T> {
+  const run = queue.then(async () => work(await getDb()));
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+const INSERT_TX =
+  'INSERT INTO transactions (amount, category_id, note, day, created_at, bill_id) VALUES (?, ?, ?, ?, ?, ?)';
+const CLEAR_NO_SPEND = 'DELETE FROM no_spend_days WHERE day = ?';
+
+/** A spend and a no-spend mark cannot share a day, so the mark is cleared in the same transaction. */
+export function insertTx(tx: NewTx): Promise<number> {
+  return write(async (db) => {
+    let id = 0;
+    await db.withTransactionAsync(async () => {
+      const result = await db.runAsync(INSERT_TX, tx.amount, tx.categoryId, tx.note, tx.day, tx.createdAt, tx.billId);
+      id = result.lastInsertRowId;
+      await db.runAsync(CLEAR_NO_SPEND, tx.day);
+    });
+    return id;
+  });
+}
+
+export function updateTx(tx: Tx): Promise<void> {
+  return write((db) =>
+    db.withTransactionAsync(async () => {
+      await db.runAsync(
+        'UPDATE transactions SET amount = ?, category_id = ?, note = ?, day = ? WHERE id = ?',
+        tx.amount, tx.categoryId, tx.note, tx.day, tx.id,
+      );
+      await db.runAsync(CLEAR_NO_SPEND, tx.day);
+    }),
+  );
+}
+
+export function deleteTx(id: number): Promise<void> {
+  return write(async (db) => {
+    await db.runAsync('DELETE FROM transactions WHERE id = ?', id);
+  });
+}
+
+export function insertCategory(name: string, icon: string, color: string): Promise<number> {
+  return write(async (db) => {
+    const result = await db.runAsync('INSERT INTO categories (name, icon, color) VALUES (?, ?, ?)', name, icon, color);
+    return result.lastInsertRowId;
+  });
+}
+
+export function setCategoryArchived(id: number, archived: boolean): Promise<void> {
+  return write(async (db) => {
+    await db.runAsync('UPDATE categories SET archived = ? WHERE id = ?', archived ? 1 : 0, id);
+  });
+}
+
+export function insertBill(bill: NewBill): Promise<number> {
+  return write(async (db) => {
+    const result = await db.runAsync(
+      'INSERT INTO bills (name, amount, category_id, every, unit, anchor_day, next_due) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      bill.name, bill.amount, bill.categoryId, bill.every, bill.unit, bill.anchorDay, bill.nextDue,
+    );
+    return result.lastInsertRowId;
+  });
+}
+
+export function deleteBill(id: number): Promise<void> {
+  return write(async (db) => {
+    await db.runAsync('DELETE FROM bills WHERE id = ?', id);
+  });
+}
+
+/** Records the payment and moves the due date together, so a crash cannot leave one without the other. */
+export function payBill(billId: number, nextDue: string, tx: NewTx): Promise<number> {
+  return write(async (db) => {
+    let txId = 0;
+    await db.withTransactionAsync(async () => {
+      const result = await db.runAsync(INSERT_TX, tx.amount, tx.categoryId, tx.note, tx.day, tx.createdAt, billId);
+      txId = result.lastInsertRowId;
+      await db.runAsync('UPDATE bills SET next_due = ? WHERE id = ?', nextDue, billId);
+      await db.runAsync(CLEAR_NO_SPEND, tx.day);
+    });
+    return txId;
+  });
+}
+
+export function insertGoal(name: string, target: number, icon: string): Promise<number> {
+  return write(async (db) => {
+    const result = await db.runAsync('INSERT INTO goals (name, target, icon) VALUES (?, ?, ?)', name, target, icon);
+    return result.lastInsertRowId;
+  });
+}
+
+export function deleteGoal(id: number): Promise<void> {
+  return write(async (db) => {
+    await db.runAsync('DELETE FROM goals WHERE id = ?', id);
+  });
+}
+
+export function insertGoalEntry(goalId: number, amount: number, day: string): Promise<number> {
+  return write(async (db) => {
+    const result = await db.runAsync('INSERT INTO goal_entries (goal_id, amount, day) VALUES (?, ?, ?)', goalId, amount, day);
+    return result.lastInsertRowId;
+  });
+}
+
+export function insertNoSpendDay(day: string): Promise<void> {
+  return write(async (db) => {
+    await db.runAsync('INSERT OR IGNORE INTO no_spend_days (day) VALUES (?)', day);
+  });
+}
+
+/** Several settings saved together land together or not at all. */
+export function putSettings(entries: Readonly<Record<string, string>>): Promise<void> {
+  return write((db) =>
+    db.withTransactionAsync(async () => {
+      for (const [key, value] of Object.entries(entries)) {
+        await db.runAsync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', key, value);
+      }
+    }),
+  );
+}
