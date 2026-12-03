@@ -1,0 +1,83 @@
+import { BricolageGrotesque_600SemiBold, BricolageGrotesque_700Bold } from '@expo-google-fonts/bricolage-grotesque';
+import { HankenGrotesk_400Regular, HankenGrotesk_500Medium, HankenGrotesk_600SemiBold } from '@expo-google-fonts/hanken-grotesk';
+import { useFonts } from 'expo-font';
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useState } from 'react';
+import { View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { useStore } from '@/data/store';
+import { Intro } from '@/features/Intro';
+import { SheetHost } from '@/features/sheets';
+import { Welcome } from '@/features/Welcome';
+import { space } from '@/theme/tokens';
+import { useIsDark, useTheme } from '@/theme/useTheme';
+import { Button, NoticeHost } from '@/ui/kit';
+import { Text } from '@/ui/Text';
+import { useUi } from '@/ui/uiStore';
+
+export default function RootLayout() {
+  const theme = useTheme();
+  const isDark = useIsDark();
+  const status = useStore((s) => s.status);
+  const error = useStore((s) => s.error);
+  const load = useStore((s) => s.load);
+  const sheetOpen = useUi((s) => s.sheet !== null);
+  // First run only: nothing logged, no budget, and the welcome not yet seen.
+  const showWelcome = useStore((s) => !s.settings.welcomed && s.txs.length === 0 && s.settings.budget === 0);
+  const [introDone, setIntroDone] = useState(false);
+  const endIntro = useCallback(() => setIntroDone(true), []);
+  const [fontsLoaded, fontError] = useFonts({
+    BricolageGrotesque_600SemiBold,
+    BricolageGrotesque_700Bold,
+    HankenGrotesk_400Regular,
+    HankenGrotesk_500Medium,
+    HankenGrotesk_600SemiBold,
+  });
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // A font that fails to load must not lock anyone out of their data: system type is the fallback.
+  const fontsSettled = fontsLoaded || fontError !== null;
+
+  let body;
+  if (status === 'error') {
+    body = (
+      <View style={{ flex: 1, justifyContent: 'center', padding: space.xl, gap: space.lg }}>
+        <Text variant="title">Your data could not be opened</Text>
+        <Text color="inkSoft">{error ?? 'The database on this phone did not respond.'} Nothing has been deleted.</Text>
+        <Button label="Try again" onPress={() => void load()} />
+      </View>
+    );
+  } else if (status === 'loading' || !fontsSettled) {
+    // The intro covers this state.
+    body = null;
+  } else {
+    body = (
+      <>
+        {/* TalkBack must not reach the screen behind an open sheet. */}
+        <View style={{ flex: 1 }} importantForAccessibility={sheetOpen || showWelcome ? 'no-hide-descendants' : 'auto'}>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.bg }, animation: 'slide_from_right' }} />
+        </View>
+        {showWelcome ? <Welcome /> : null}
+        <NoticeHost />
+        <SheetHost />
+      </>
+    );
+  }
+
+  return (
+    <SafeAreaProvider>
+      <View style={{ flex: 1, backgroundColor: theme.bg }}>
+        <StatusBar style={isDark || (!introDone && status !== 'error') ? 'light' : 'dark'} />
+        {body}
+        {introDone || status === 'error' ? null : (
+          <Intro ready={status === 'ready' && fontsSettled} fontsLoaded={fontsLoaded} onDone={endIntro} />
+        )}
+      </View>
+    </SafeAreaProvider>
+  );
+}

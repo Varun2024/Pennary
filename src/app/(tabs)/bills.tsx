@@ -1,0 +1,150 @@
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { useStore } from '@/data/store';
+import { categoryOf } from '@/features/TxRow';
+import { billStatus, cycleLabel, statusLabel } from '@/lib/bills';
+import { addDays, diffDays, monthEnd, monthOf, parts, shortDate, weekdayOf } from '@/lib/dates';
+import { formatINR } from '@/lib/money';
+import type { Bill } from '@/lib/types';
+import { radius, space } from '@/theme/tokens';
+import { useTheme } from '@/theme/useTheme';
+import { Icon } from '@/ui/Icon';
+import { Button, Empty, Perforation, ScreenHeader, Tile } from '@/ui/kit';
+import { Pressy } from '@/ui/Pressy';
+import { Screen, useToday } from '@/ui/Screen';
+import { Text } from '@/ui/Text';
+import { attempt, useUi } from '@/ui/uiStore';
+
+const STRIP_DAYS = 14;
+
+export default function Bills() {
+  const theme = useTheme();
+  const today = useToday();
+  const openSheet = useUi((s) => s.openSheet);
+  const bills = useStore((s) => s.bills);
+
+  const end = monthEnd(monthOf(today));
+  const dueThisMonth = bills.filter((bill) => diffDays(bill.nextDue, end) >= 0);
+  const reserved = dueThisMonth.reduce((total, bill) => total + bill.amount, 0);
+
+  return (
+    <Screen tabbed>
+      <ScreenHeader
+        title="Bills"
+        right={
+          <Pressy label="Add a bill" onPress={() => openSheet({ kind: 'bill' })} style={[styles.addButton, { backgroundColor: theme.ink }]}>
+            <Icon name="plus" color={theme.bg} size={20} />
+          </Pressy>
+        }
+      />
+
+      {bills.length === 0 ? (
+        <Empty
+          icon="receipt"
+          mascot="calm"
+          title="No bills tracked yet"
+          body="Add wifi, rent, a recharge or a gym plan. Pennary reminds you here before each one is due and holds the money back from your daily limit."
+          action={<Button label="Add your first bill" onPress={() => openSheet({ kind: 'bill' })} style={{ alignSelf: 'stretch', marginTop: space.sm }} />}
+        />
+      ) : (
+        <>
+          <Text variant="label" color="inkSoft">Still to pay before {shortDate(end)}</Text>
+          <Text variant="hero" tabular numberOfLines={1} adjustsFontSizeToFit>{formatINR(reserved)}</Text>
+          <Text variant="caption" color="inkSoft">
+            {dueThisMonth.length === 0
+              ? 'Everything due this month is paid.'
+              : `${dueThisMonth.length} ${dueThisMonth.length === 1 ? 'bill' : 'bills'}, already held back from your daily limit`}
+          </Text>
+
+          <DueStrip bills={bills} today={today} />
+
+          <View style={{ gap: space.md, marginTop: space.xl }}>
+            {bills.map((bill) => <BillStub key={bill.id} bill={bill} today={today} />)}
+          </View>
+        </>
+      )}
+    </Screen>
+  );
+}
+
+/** The next two weeks at a glance. A filled day has a bill due on it. */
+function DueStrip({ bills, today }: { bills: readonly Bill[]; today: string }) {
+  const theme = useTheme();
+  const dueDays = new Set(bills.map((bill) => bill.nextDue));
+  const days = Array.from({ length: STRIP_DAYS }, (_, index) => addDays(today, index));
+  return (
+    <View style={styles.strip}>
+      {days.map((day) => {
+        const due = dueDays.has(day);
+        return (
+          <View
+            key={day}
+            accessible
+            accessibilityLabel={`${weekdayOf(day)} ${shortDate(day)}${due ? ', bill due' : ''}`}
+            style={[styles.day, { backgroundColor: due ? theme.ink : 'transparent', borderColor: day === today ? theme.ink : 'transparent' }]}
+          >
+            <Text variant="caption" color={due ? 'bg' : 'inkSoft'} style={{ fontSize: 10 }}>{weekdayOf(day).slice(0, 1)}</Text>
+            <Text variant="label" tabular color={due ? 'bg' : 'ink'}>{parts(day).d}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function BillStub({ bill, today }: { bill: Bill; today: string }) {
+  const theme = useTheme();
+  const categories = useStore((s) => s.categories);
+  const payBill = useStore((s) => s.payBill);
+  const deleteBill = useStore((s) => s.deleteBill);
+  const [armed, setArmed] = useState(false);
+
+  const category = categoryOf(categories, bill.categoryId);
+  const status = billStatus(bill.nextDue, today);
+  const urgent = status.kind === 'overdue' || status.kind === 'today';
+
+  return (
+    <View style={[styles.stub, { backgroundColor: theme.surface, borderColor: urgent ? theme.bad : theme.line }]}>
+      <View style={styles.stubTop}>
+        <Tile icon={category.icon} color={category.color} />
+        <View style={{ flex: 1 }}>
+          <Text variant="bodyStrong" numberOfLines={1}>{bill.name}</Text>
+          <Text variant="caption" color="inkSoft">{cycleLabel(bill.every, bill.unit)}</Text>
+        </View>
+        <Text variant="title" tabular>{formatINR(bill.amount)}</Text>
+      </View>
+      <Perforation color={theme.line} />
+      <View style={styles.stubBottom}>
+        <View style={{ flex: 1 }}>
+          <Text variant="label" color={urgent ? 'bad' : 'ink'}>{statusLabel(status)}</Text>
+          <Text variant="caption" color="inkSoft">{weekdayOf(bill.nextDue)}, {shortDate(bill.nextDue)}</Text>
+        </View>
+        <Pressy
+          label={armed ? `Confirm delete ${bill.name}` : `Delete ${bill.name}`}
+          onPress={() => (armed ? void attempt(() => deleteBill(bill.id), 'Bill removed. Past payments are kept.') : setArmed(true))}
+          style={[styles.trash, armed && { backgroundColor: theme.bad }]}
+        >
+          <Icon name="trash" color={armed ? theme.bg : theme.inkSoft} size={20} />
+        </Pressy>
+        <Button
+          label="Mark paid"
+          kind="quiet"
+          style={{ minHeight: 44, paddingHorizontal: space.lg }}
+          onPress={() => void attempt(() => payBill(bill.id), `${bill.name} paid and logged`)}
+        />
+      </View>
+      {armed ? <Text variant="caption" color="bad">Tap the bin again to stop tracking this bill.</Text> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  addButton: { width: 44, height: 44, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },
+  strip: { flexDirection: 'row', marginTop: space.xl, justifyContent: 'space-between' },
+  day: { flex: 1, maxWidth: 30, height: 48, borderRadius: 9, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  stub: { borderRadius: radius.card, borderWidth: 1.5, padding: space.lg, gap: space.md },
+  stubTop: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  stubBottom: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  trash: { width: 44, height: 44, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },
+});
