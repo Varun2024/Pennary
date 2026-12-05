@@ -1,0 +1,44 @@
+# Memory
+
+Purpose: the cheat sheet for resuming work. Read `PLAN.md` progress log first, then this.
+
+## Identity
+
+Pennary: offline personal expense app, Android first, rupees only. Expo SDK 58, TypeScript. Owner wants a UI-led, fully custom, Slice-inspired app with an iOS feel.
+
+## Locked decisions
+
+- Android first (owner chose it, 2026-12-31). iOS later from the same code.
+- All components custom drawn. No native widgets, no icon library.
+- Offline only. No account, no server.
+- Name is Pennary (owner chose it, 2026-12-31; English-only, no Hindi words). Package id `app.pennary.mobile`.
+- Agent picked the stack and the design direction. The owner said "dive in with your picks" and has not reviewed `design.md` yet.
+
+## Built
+
+All of MVP in `PLAN.md`. Routes in `src/app`, design system in `src/ui`, forms in `src/features/sheets.tsx`.
+
+## Not built
+
+Everything in `phases.md` phase 2 onward. Notably: no backup, no reminders, no SMS capture.
+
+## Gotchas
+
+- The dev machine (Windows) has no Java or Android SDK. Run with `npx expo start` and Expo Go on a phone, or `npx expo start --web` for a browser.
+- Do not set `CI=1` when starting the dev server: it turns off file watching and the browser shows stale code.
+- `metro.config.js` adds WASM and cross-origin headers so expo-sqlite works on web. Web is for checking layouts, not a shipping target.
+- Expo's tab `TabSlot` needs a `flex: 1` wrapper or the custom tab bar falls off the bottom.
+- eslint runs React Compiler rules: use `sharedValue.get()/.set()`, and do not read refs during render.
+- `adjustsFontSizeToFit` does nothing on web, so long amounts look truncated in the browser at 320px but shrink on Android.
+- Screenshots from browser checks land in `.playwright-mcp/` (git-ignored).
+
+## Owner preferences seen
+
+- Wants suggestions offered, then decisions made for them. Dislikes cheap copies of other apps.
+- Global rules: tests for logic, honesty about what was not verified, no over-building.
+
+## Resume checklist
+
+1. Read the `PLAN.md` log.
+2. `npm test`, then `npx @expo/agent-cli typecheck` and `lint`.
+3. `npx expo start`, open on the phone, work through the unchecked items in `phases.md` phase 1.
