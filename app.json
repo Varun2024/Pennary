@@ -40,6 +40,17 @@
     "scheme": "pennary",
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "83a965fa-42bd-464e-984b-2ceb4b924af1"
+      }
+    },
+    "owner": "axolotl619"
   }
 }

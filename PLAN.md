@@ -81,6 +81,8 @@ src/lib        pure logic + lib.test.ts
 - Owner feedback acted on: a labelled History button at the top of Today (since removed); Insights month arrows (read as "go back") replaced by named month chips.
 - Remaining buildables done: edit a bill (tap its top row), rename or restyle a category (from its limit sheet), edit a goal, unequal splits (your own share), bills a friend paid ("You owe" list), optional monthly income with a "kept" line on Insights, and drag-down-to-close on sheets. Schema v5 adds `ious.owes_me`. 88 tests.
 - Owner has created an Expo cloud account, which unlocks real Android builds (APK, SMS auto-logging, widget). Not yet logged in from this machine.
-- Queued by the owner: a launch website, and letting an AI agent use the app (both in `phases.md`).
+- Launch website built in `website/`: hero with a tappable Penn, a working safe-to-spend calculator, feature sections with real screenshots, privacy facts and a download section. Checked at 320 to 1440px with no overflow, no console errors, keyboard order sane. Not deployed: Cloudflare needs the owner's login.
+- Project linked to Expo as @axolotl619/pennary and the first Android APK build started on EAS.
+- Queued by the owner: letting an AI agent use the app (in `phases.md`).
 - eas-cli 28.5.0 installed globally and `eas.json` added with a `preview` profile that builds an installable APK. Waiting on the owner to run `eas login`; then `eas init` and `eas build -p android --profile preview`.
 - Still to check on the phone: fonts, safe areas, back button, backup and restore, automatic backup to a folder, a reminder arriving, and the features built today.

@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pennary: a diary for every rupee</title>
+    <meta
+      name="description"
+      content="Pennary is a free Android app that tells you what is safe to spend today, holds back your bills before they are due, and keeps your money diary on your phone."
+    />
+    <meta name="theme-color" content="#16140F" />
+    <meta property="og:title" content="Pennary: a diary for every rupee" />
+    <meta property="og:description" content="Know what is safe to spend today. Bills held back, savings tracked, nothing leaves your phone." />
+    <meta property="og:type" content="website" />
+    <link rel="icon" href="assets/favicon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Hanken+Grotesk:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="nav">
+      <a class="wordmark" href="#top" aria-label="Pennary, back to top">
+        <span class="penn penn--nav" data-penn="happy" aria-hidden="true"></span>
+        Pennary
+      </a>
+      <nav aria-label="Main navigation">
+        <a href="#maths">The daily number</a>
+        <a href="#features">What it does</a>
+        <a href="#privacy">Privacy</a>
+      </nav>
+      <a class="button button--lime button--small" href="#download">Get the Android app</a>
+    </header>
+
+    <main id="main">
+      <section class="hero" id="top" aria-labelledby="hero-heading">
+        <div class="hero__copy">
+          <h1 id="hero-heading">A diary for <span class="nowrap">every rupee.</span></h1>
+          <p class="lede">
+            Pennary tells you what is safe to spend today, holds back your bills before they are due, and keeps all of it on
+            your phone.
+          </p>
+          <div class="actions">
+            <a class="button button--lime" href="#download">Get the Android app</a>
+            <a class="button button--ghost" href="#maths">Try the daily number</a>
+          </div>
+          <p class="fineprint">Free. No account. Works without internet.</p>
+        </div>
+
+        <div class="hero__stage">
+          <button class="penn penn--hero" type="button" data-penn="happy" data-penn-tap aria-label="Penn, the Pennary mascot. Tap to say hello"></button>
+          <p class="bubble" data-penn-line aria-live="polite">I'm Penn. I keep the diary.</p>
+          <figure class="phone phone--tilt">
+            <img src="assets/today.png" width="390" height="844" alt="The Today screen: safe to spend today, bills coming up and today's expenses" fetchpriority="high" />
+          </figure>
+        </div>
+      </section>
+
+      <section class="maths" id="maths" aria-labelledby="maths-heading">
+        <div class="maths__copy">
+          <h2 id="maths-heading">One number each morning.</h2>
+          <p>
+            Budgets fail because the month is too long to hold in your head. Pennary takes what is left of your budget, sets
+            aside the bills you still have to pay, and splits the rest over the days remaining. Move the numbers and watch
+            today's figure change.
+          </p>
+        </div>
+
+        <form class="slip" aria-label="Safe to spend calculator">
+          <div class="slip__row">
+            <label for="m-budget">Monthly budget</label>
+            <output for="m-budget" data-out="budget"></output>
+            <input id="m-budget" type="range" min="5000" max="100000" step="1000" value="30000" />
+          </div>
+          <div class="slip__row">
+            <label for="m-spent">Spent so far this month</label>
+            <output for="m-spent" data-out="spent"></output>
+            <input id="m-spent" type="range" min="0" max="100000" step="500" value="9000" />
+          </div>
+          <div class="slip__row">
+            <label for="m-bills">Bills still to pay</label>
+            <output for="m-bills" data-out="bills"></output>
+            <input id="m-bills" type="range" min="0" max="40000" step="500" value="4500" />
+          </div>
+          <div class="slip__row">
+            <label for="m-days">Days left in the month</label>
+            <output for="m-days" data-out="days"></output>
+            <input id="m-days" type="range" min="1" max="31" step="1" value="18" />
+          </div>
+          <div class="perforation" aria-hidden="true"></div>
+          <p class="slip__label" data-out="label">Safe to spend today</p>
+          <p class="slip__figure" data-out="figure" aria-live="polite"></p>
+          <p class="slip__note" data-out="note"></p>
+        </form>
+      </section>
+
+      <section class="features" id="features" aria-labelledby="features-heading">
+        <h2 id="features-heading" class="section-title">Built around the way money actually leaves.</h2>
+
+        <article class="feature">
+          <figure class="phone">
+            <img src="assets/bills.png" width="390" height="844" alt="The Bills screen: what is still to pay, a two-week strip of due dates and bill cards" loading="lazy" />
+          </figure>
+          <div class="feature__copy">
+            <h3>Bills that cannot sneak up on you.</h3>
+            <p>
+              Add wifi, rent, a recharge or the gym once. Pennary keeps that money out of your daily number until you pay,
+              and reminds you the morning before.
+            </p>
+            <ul class="ticks">
+              <li>Monthly, 28 day, 84 day, quarterly and yearly cycles</li>
+              <li>A reminder at 9 am the day before, and on the day</li>
+              <li>Spots payments you repeat and offers to track them</li>
+              <li>Mark paid, and the expense is logged for you</li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="feature feature--flip">
+          <figure class="phone">
+            <img src="assets/insights.png" width="390" height="844" alt="The Insights screen: this month's total and where it went, by category" loading="lazy" />
+          </figure>
+          <div class="feature__copy">
+            <h3>Where did it go?</h3>
+            <p>
+              A straight answer, by category and by day. Give a category a monthly limit and you are warned at four fifths,
+              not after the damage.
+            </p>
+            <ul class="ticks">
+              <li>Compare with the same point last month</li>
+              <li>Monthly limits on any category</li>
+              <li>A five page recap when each month ends</li>
+              <li>Add your income to see how much you kept</li>
+            </ul>
+          </div>
+        </article>
+
+        <article class="receipt-band">
+          <figure class="phone phone--small">
+            <img src="assets/saved.png" width="390" height="844" alt="A receipt slip confirming an expense that was just logged" loading="lazy" />
+          </figure>
+          <div>
+            <h3>Logged in the time it takes to pocket your change.</h3>
+            <p>
+              One button, a keypad made for one thumb, a category. Every save hands you a receipt that repeats back what was
+              recorded, so a wrong amount is caught on the spot.
+            </p>
+          </div>
+        </article>
+
+        <article class="meet" aria-labelledby="meet-heading">
+          <div class="meet__stage">
+            <span class="penn penn--big" data-penn="happy" data-mood-target aria-hidden="true"></span>
+          </div>
+          <div class="meet__copy">
+            <h3 id="meet-heading">Meet Penn.</h3>
+            <p>
+              Penn is a receipt with opinions. Everything Penn says comes from your own numbers, most urgent first. Pick a
+              mood to see what brings it on.
+            </p>
+            <div class="moods" role="group" aria-label="Penn's moods">
+              <button type="button" class="chip" data-mood="happy" aria-pressed="true">Happy</button>
+              <button type="button" class="chip" data-mood="proud" aria-pressed="false">Proud</button>
+              <button type="button" class="chip" data-mood="worried" aria-pressed="false">Worried</button>
+              <button type="button" class="chip" data-mood="sleepy" aria-pressed="false">Sleepy</button>
+              <button type="button" class="chip" data-mood="calm" aria-pressed="false">Calm</button>
+            </div>
+            <p class="meet__line" data-mood-line aria-live="polite"></p>
+          </div>
+        </article>
+
+        <div class="also">
+          <h3>Also in the app</h3>
+          <dl>
+            <div><dt>Split with friends</dt><dd>Log only your share. Pennary remembers who owes whom.</dd></div>
+            <div><dt>Savings goals</dt><dd>Name what you are saving for and watch the bar fill.</dd></div>
+            <div><dt>A habit a day</dt><dd>One short money habit each morning, and a streak for logging.</dd></div>
+            <div><dt>Two small games</dt><dd>Both built from your own spending, to test how well you know it.</dd></div>
+            <div><dt>App lock</dt><dd>Your fingerprint or phone lock before the diary opens.</dd></div>
+            <div><dt>Light and dark</dt><dd>Follows your phone, or set it yourself.</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="privacy" id="privacy" aria-labelledby="privacy-heading">
+        <h2 id="privacy-heading">Your money diary stays yours.</h2>
+        <ul class="facts">
+          <li><strong>No account.</strong> There is nothing to sign up for and nothing to log in to.</li>
+          <li><strong>No server.</strong> Pennary has no backend. What you log is stored on your phone and nowhere else.</li>
+          <li><strong>No internet needed.</strong> Every screen works offline.</li>
+          <li><strong>Backups you hold.</strong> Save a backup file to a folder you choose, and restore it after a reinstall.</li>
+        </ul>
+      </section>
+
+      <section class="download" id="download" aria-labelledby="download-heading">
+        <span class="penn penn--download" data-penn="proud" aria-hidden="true"></span>
+        <h2 id="download-heading">Get Pennary for Android.</h2>
+        <p>
+          Pennary is not on the Play Store yet. Builds are published as an APK file on GitHub, and Android will ask you to
+          allow the install the first time.
+        </p>
+        <a class="button button--lime" href="https://github.com/Varun2024/Pennary/releases" rel="noopener">Download from GitHub releases</a>
+        <p class="fineprint fineprint--dark">Free, with no ads. The source code is in the same place.</p>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p class="wordmark wordmark--footer">Pennary</p>
+      <p>A diary for every rupee.</p>
+      <p><a href="https://github.com/Varun2024/Pennary" rel="noopener">Source on GitHub</a></p>
+      <p class="fineprint">Screens on this page show sample entries.</p>
+    </footer>
+
+    <script src="app.js" defer></script>
+  </body>
+</html>
