@@ -2,7 +2,7 @@ import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
 import type { Bill, BillUnit, Category, Goal, GoalEntry, Tx } from '@/lib/types';
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 const DEFAULT_CATEGORIES: readonly (readonly [name: string, icon: string, color: string])[] = [
   ['Food', 'food', '#D9482B'],
@@ -49,6 +49,7 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
   await db.withTransactionAsync(async () => {
     if (row.user_version < 1) await createV1(db);
     if (row.user_version < 2) await db.execAsync('ALTER TABLE transactions ADD COLUMN prev_due TEXT');
+    if (row.user_version < 3) await db.execAsync('ALTER TABLE categories ADD COLUMN budget INTEGER NOT NULL DEFAULT 0');
     await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   });
 }
@@ -102,7 +103,7 @@ async function createV1(db: SQLiteDatabase): Promise<void> {
   }
 }
 
-type CategoryRow = { id: number; name: string; icon: string; color: string; archived: number };
+type CategoryRow = { id: number; name: string; icon: string; color: string; archived: number; budget: number };
 type TxRow = {
   id: number;
   amount: number;
@@ -248,6 +249,12 @@ export function setCategoryArchived(id: number, archived: boolean): Promise<void
   });
 }
 
+export function setCategoryBudget(id: number, budget: number): Promise<void> {
+  return write(async (db) => {
+    await db.runAsync('UPDATE categories SET budget = ? WHERE id = ?', budget, id);
+  });
+}
+
 export function insertBill(bill: NewBill): Promise<number> {
   return write(async (db) => {
     const result = await db.runAsync(
@@ -327,7 +334,7 @@ export function replaceAll(data: Snapshot): Promise<void> {
         'DELETE FROM goal_entries; DELETE FROM goals; DELETE FROM transactions; DELETE FROM bills; DELETE FROM categories; DELETE FROM no_spend_days; DELETE FROM settings;',
       );
       for (const c of data.categories) {
-        await db.runAsync('INSERT INTO categories (id, name, icon, color, archived) VALUES (?, ?, ?, ?, ?)', c.id, c.name, c.icon, c.color, c.archived ? 1 : 0);
+        await db.runAsync('INSERT INTO categories (id, name, icon, color, archived, budget) VALUES (?, ?, ?, ?, ?, ?)', c.id, c.name, c.icon, c.color, c.archived ? 1 : 0, c.budget);
       }
       for (const b of data.bills) {
         await db.runAsync(

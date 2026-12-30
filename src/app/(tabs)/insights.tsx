@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { useStore } from '@/data/store';
 import { categoryOf } from '@/features/TxRow';
+import { categoryLimits, limitFor } from '@/lib/budgets';
 import { monthLabel, monthOf, parts, shiftMonth, shortDate, toKey } from '@/lib/dates';
 import { categoryBreakdown, dailySeries, monthSpend, monthToDateCompare } from '@/lib/insights';
 import { formatINR } from '@/lib/money';
@@ -14,6 +15,7 @@ import { Empty, ScreenHeader, Tile } from '@/ui/kit';
 import { Pressy } from '@/ui/Pressy';
 import { Screen, useToday } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
+import { useUi } from '@/ui/uiStore';
 
 const MAX_SLICES = 5;
 
@@ -27,6 +29,7 @@ export default function Insights() {
   const txs = useStore((s) => s.txs);
   const categories = useStore((s) => s.categories);
   const goalEntries = useStore((s) => s.goalEntries);
+  const openSheet = useUi((s) => s.openSheet);
 
   const isCurrent = month === thisMonth;
   const total = monthSpend(txs, month);
@@ -44,6 +47,7 @@ export default function Insights() {
   }));
   if (rest > 0) slices.push({ key: 'rest', value: rest, color: theme.line });
 
+  const limits = categoryLimits(categories, txs, month);
   const top = breakdown[0];
   const peak = series.reduce((best, value, index) => (value > (series[best] ?? 0) ? index : best), 0);
   const peakValue = series[peak] ?? 0;
@@ -83,6 +87,7 @@ export default function Insights() {
 
           <View style={styles.block}>
             <Text variant="heading">Where did it go?</Text>
+            <Text variant="caption" color="inkSoft">Tap a category to give it a monthly limit.</Text>
             <View style={{ alignItems: 'center', marginVertical: space.lg }}>
               <Donut slices={slices} replayKey={month}>
                 {top ? (
@@ -98,8 +103,15 @@ export default function Insights() {
             <View style={{ gap: space.lg }}>
               {breakdown.map((row) => {
                 const category = categoryOf(categories, row.categoryId);
+                const limit = limitFor(limits, row.categoryId);
                 return (
-                  <View key={row.categoryId} style={styles.legendRow}>
+                  <Pressy
+                    key={row.categoryId}
+                    label={`${category.name}, ${formatINR(row.total)}. ${limit ? 'Change' : 'Set'} its monthly limit`}
+                    sink={0.98}
+                    onPress={() => openSheet({ kind: 'categoryBudget', categoryId: row.categoryId })}
+                    style={styles.legendRow}
+                  >
                     <Tile icon={category.icon} color={category.color} size={36} />
                     <View style={{ flex: 1, gap: 6 }}>
                       <View style={styles.legendText}>
@@ -107,9 +119,17 @@ export default function Insights() {
                         <Text variant="caption" color="inkSoft" tabular>{Math.round(row.share * 100)}%</Text>
                         <Text variant="bodyStrong" tabular>{formatINR(row.total)}</Text>
                       </View>
-                      <Progress value={row.share} color={category.color} />
+                      {/* With a limit the bar measures the limit; without one, the share of the month. */}
+                      <Progress value={limit ? limit.ratio : row.share} color={limit?.state === 'over' ? theme.bad : category.color} />
+                      {limit ? (
+                        <Text variant="caption" color={limit.state === 'ok' ? 'inkSoft' : 'bad'} tabular>
+                          {limit.left >= 0
+                            ? `${formatINR(limit.left)} left of a ${formatINR(limit.budget)} limit`
+                            : `${formatINR(-limit.left)} past a ${formatINR(limit.budget)} limit`}
+                        </Text>
+                      ) : null}
                     </View>
-                  </View>
+                  </Pressy>
                 );
               })}
             </View>

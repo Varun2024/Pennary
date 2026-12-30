@@ -25,7 +25,7 @@ Trigger to advance: owner has logged real expenses for a week and lists what ann
 - [x] Bill reminders with local notifications (built 2026-12-31)
 - [ ] See a reminder arrive on the phone
 - [ ] App lock with fingerprint or PIN
-- [ ] Per-category budgets
+- [x] Per-category budgets (built 2026-12-31)
 
 Trigger to advance: backup and restore proven on a second install.
 

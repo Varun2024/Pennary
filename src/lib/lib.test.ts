@@ -1,6 +1,7 @@
 import { parseBackup, toBackup, toCsv, type BackupData } from './backup';
 import { billStatus, dueCountBy, dueToRestore, nextDueAfterPay, reservedBy, statusLabel } from './bills';
 import { addDays, addMonthsClamped, diffDays, isDayKey, monthEnd, relativeDay, shiftMonth } from './dates';
+import { categoryLimits } from './budgets';
 import { buildRound } from './game';
 import {
   categoryBreakdown,
@@ -424,7 +425,7 @@ describe('undoing a bill payment', () => {
 
 describe('backup', () => {
   const data: BackupData = {
-    categories: [{ id: 1, name: 'Food', icon: 'food', color: '#D9482B', archived: false }],
+    categories: [{ id: 1, name: 'Food', icon: 'food', color: '#D9482B', archived: false, budget: 2_000_00 }],
     bills: [{ id: 3, name: 'Wifi', amount: 799_00, categoryId: 1, every: 1, unit: 'month', anchorDay: 5, nextDue: '2027-01-05' }],
     txs: [{ id: 9, amount: 450_50, categoryId: 1, note: 'Lunch, "special"', day: '2026-12-30', createdAt: 5, billId: 3, prevDue: '2026-12-05' }],
     goals: [{ id: 2, name: 'Trip', target: 50_000_00, icon: 'plane' }],
@@ -511,5 +512,49 @@ describe('bill reminders', () => {
     const late = { id: 2, name: 'Gym', amount: 1_200_00, nextDue: '2026-11-20' };
     const soon = { id: 3, name: 'Rent', amount: 15_000_00, nextDue: '2026-12-05' };
     expect(planReminders([wifi, late, soon], '2026-12-01', 12).map((r) => r.key)).toEqual(['3:before', '3:due', '1:before', '1:due']);
+  });
+});
+
+describe('category limits', () => {
+  const cats = [
+    { id: 1, name: 'Food', budget: 2_000_00, archived: false },
+    { id: 2, name: 'Fun', budget: 1_000_00, archived: false },
+    { id: 3, name: 'Rent', budget: 0, archived: false },
+    { id: 4, name: 'Old', budget: 500_00, archived: true },
+  ];
+
+  test('reports spent, left and state for the month, tightest first', () => {
+    const txs = [tx('2026-12-02', 1_200, 2), tx('2026-12-03', 1_600, 1), tx('2026-11-30', 900, 1), tx('2026-12-04', 400, 4)];
+    const limits = categoryLimits(cats, txs, '2026-12');
+    expect(limits.map((l) => [l.name, l.state, l.left])).toEqual([
+      ['Fun', 'over', -200_00],
+      ['Food', 'near', 400_00],
+    ]);
+  });
+
+  test('exactly on the limit is near, not over; just under four fifths is ok', () => {
+    expect(categoryLimits(cats, [tx('2026-12-02', 1_000, 2)], '2026-12')[0]?.state).toBe('near');
+    expect(categoryLimits(cats, [tx('2026-12-02', 799, 2)], '2026-12').find((l) => l.name === 'Fun')?.state).toBe('ok');
+  });
+
+  test('categories without a limit and hidden ones are left out', () => {
+    expect(categoryLimits(cats, [], '2026-12').map((l) => l.name)).toEqual(['Food', 'Fun']);
+  });
+
+  test('Penn warns about a passed limit before a low one, and both rank below overdue bills', () => {
+    const facts: MascotFacts = { hasHistory: true, hasBudget: true, leftToday: 100_00, loggedToday: 1, noSpendMarked: false, streak: 5, overdueBills: 0 };
+    const over = { name: 'Fun', by: 200_50 };
+    const near = { name: 'Food', left: 400_00 };
+    expect(mascotSay({ ...facts, categoryOver: over, categoryNear: near }).line).toBe('Fun is ₹201 past its limit for this month.');
+    expect(mascotSay({ ...facts, categoryNear: near })).toEqual({ mood: 'calm', line: 'Food has ₹400 left for this month. Go easy.' });
+    expect(mascotSay({ ...facts, overdueBills: 1, categoryOver: over }).line).toContain('past the due date');
+  });
+
+  test('a backup made before limits existed restores with no limits', () => {
+    const old = JSON.stringify({ app: 'pennary', version: 1, data: {
+      categories: [{ id: 1, name: 'Food', icon: 'food', color: '#D9482B', archived: false }],
+      txs: [], bills: [], goals: [], goalEntries: [], noSpendDays: [], settings: {},
+    } });
+    expect(parseBackup(old).categories[0]?.budget).toBe(0);
   });
 });

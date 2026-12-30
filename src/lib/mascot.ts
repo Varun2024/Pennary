@@ -11,6 +11,10 @@ export type MascotFacts = {
   noSpendMarked: boolean;
   streak: number;
   overdueBills: number;
+  /** The category furthest past its monthly limit, if any. */
+  categoryOver?: { name: string; by: number };
+  /** The category closest to its monthly limit without passing it, if any is running low. */
+  categoryNear?: { name: string; left: number };
 };
 
 export type MascotSay = { mood: Mood; line: string };
@@ -37,11 +41,18 @@ export function mascotSay(facts: MascotFacts): MascotSay {
       line: `Today went ${formatRupees(Math.ceil(-facts.leftToday / 100) * 100)} over. Tomorrow's limit already accounts for it.`,
     };
   }
+  if (facts.categoryOver) {
+    const over = formatRupees(Math.ceil(facts.categoryOver.by / 100) * 100);
+    return { mood: 'worried', line: `${facts.categoryOver.name} is ${over} past its limit for this month.` };
+  }
   if (facts.noSpendMarked) {
     return { mood: 'proud', line: 'A no-spend day. Marked and counted.' };
   }
   if (facts.loggedToday === 0) {
     return { mood: 'sleepy', line: 'Nothing in the diary yet today.' };
+  }
+  if (facts.categoryNear) {
+    return { mood: 'calm', line: `${facts.categoryNear.name} has ${formatRupees(facts.categoryNear.left)} left for this month. Go easy.` };
   }
   if (facts.streak >= STREAK_WORTH_SAYING) {
     return { mood: 'proud', line: `${facts.streak} days logged in a row. Keep the chain going.` };

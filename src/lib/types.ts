@@ -6,6 +6,8 @@ export type Category = {
   icon: string;
   color: string;
   archived: boolean;
+  /** Monthly limit in paise. 0 means no limit. */
+  budget: number;
 };
 
 export type Tx = {

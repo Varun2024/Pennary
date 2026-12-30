@@ -9,7 +9,8 @@ export type SheetState =
   | { kind: 'goal' }
   | { kind: 'goalEntry'; goalId: number }
   | { kind: 'budget' }
-  | { kind: 'category' };
+  | { kind: 'category' }
+  | { kind: 'categoryBudget'; categoryId: number };
 
 type Notice = { id: number; text: string; tone: 'info' | 'bad' };
 

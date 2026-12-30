@@ -4,7 +4,8 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useStore } from '@/data/store';
 import { categoryOf, TxRow } from '@/features/TxRow';
 import { billStatus, statusLabel } from '@/lib/bills';
-import { diffDays, shortDate, weekdayOf } from '@/lib/dates';
+import { categoryLimits } from '@/lib/budgets';
+import { diffDays, monthOf, shortDate, weekdayOf } from '@/lib/dates';
 import { checkedInDays, daySpend, safeToSpend, streak } from '@/lib/insights';
 import { mascotSay } from '@/lib/mascot';
 import { formatINR, formatRupees } from '@/lib/money';
@@ -37,7 +38,12 @@ export default function Today() {
   const markedNoSpend = noSpendDays.includes(today);
   const upcoming = bills.filter((bill) => diffDays(today, bill.nextDue) <= UPCOMING_DAYS);
   const playedToday = settings.gameLastDay === today;
+  const limits = categoryLimits(categories, txs, monthOf(today));
+  const worstOver = limits.find((limit) => limit.state === 'over');
+  const worstNear = limits.find((limit) => limit.state === 'near');
   const penn = mascotSay({
+    categoryOver: worstOver ? { name: worstOver.name, by: -worstOver.left } : undefined,
+    categoryNear: worstNear ? { name: worstNear.name, left: worstNear.left } : undefined,
     hasHistory: txs.length > 0,
     hasBudget: settings.budget > 0,
     leftToday: safeToSpend(settings.budget, txs, bills, today).leftToday,

@@ -67,9 +67,14 @@ export function parseBackup(text: string): BackupData {
 
   const categories = rows(data, 'categories').map((r): Category => {
     const ok = isId(r.id) && isText(r.name) && r.name !== '' && isText(r.icon, 24) &&
-      typeof r.color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(r.color) && typeof r.archived === 'boolean';
+      typeof r.color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(r.color) && typeof r.archived === 'boolean' &&
+      // Backups made before category limits existed have no budget field.
+      (r.budget === undefined || r.budget === 0 || isMoney(r.budget));
     if (!ok) fail('a category is damaged');
-    return { id: r.id as number, name: r.name as string, icon: r.icon as string, color: r.color as string, archived: r.archived as boolean };
+    return {
+      id: r.id as number, name: r.name as string, icon: r.icon as string, color: r.color as string,
+      archived: r.archived as boolean, budget: (r.budget as number | undefined) ?? 0,
+    };
   });
   if (categories.length === 0) fail('it has no categories');
   const categoryIds = uniqueIds(categories, 'categories');

@@ -27,9 +27,9 @@ Purpose: how the app is put together, why, and where it can fail.
 2. Screens select from the store and derive figures with `src/lib` functions on each render.
 3. A sheet calls a store action. The action validates, writes SQLite, then updates memory. If the write throws, memory is untouched and the sheet shows the message.
 
-## Schema (v2)
+## Schema (v3)
 
-`categories`, `transactions` (amount > 0, category FK, day, bill FK set null on delete, `prev_due` added in v2 so a bill payment can be undone), `bills` (every + unit + anchor_day + next_due), `goals`, `goal_entries` (signed amounts, cascade), `no_spend_days`, `settings` (key/value).
+`categories` (`budget` added in v3: monthly limit in paise, 0 for none), `transactions` (amount > 0, category FK, day, bill FK set null on delete, `prev_due` added in v2 so a bill payment can be undone), `bills` (every + unit + anchor_day + next_due), `goals`, `goal_entries` (signed amounts, cascade), `no_spend_days`, `settings` (key/value).
 
 ## Trust boundaries
 

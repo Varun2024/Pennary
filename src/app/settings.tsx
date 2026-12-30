@@ -30,6 +30,7 @@ export default function Settings() {
   const setTheme = useStore((s) => s.setTheme);
   const setCategoryArchived = useStore((s) => s.setCategoryArchived);
   const restore = useStore((s) => s.restore);
+  const limitTotal = categories.reduce((sum, c) => sum + (c.archived ? 0 : c.budget), 0);
   const notify = useUi((s) => s.notify);
   const [restoreArmed, setRestoreArmed] = useState(false);
   const [working, setWorking] = useState(false);
@@ -93,16 +94,31 @@ export default function Settings() {
 
       <View style={styles.section}>
         <Text variant="heading">Categories</Text>
-        <Text variant="caption" color="inkSoft">Hidden categories stay on past expenses but leave the add screen.</Text>
+        <Text variant="caption" color="inkSoft">
+          Tap a category to set a monthly limit. Hidden categories stay on past expenses but leave the add screen.
+          {limitTotal > 0 && settings.budget > 0
+            ? ` Your limits add up to ${formatINR(limitTotal)} of your ${formatINR(settings.budget)} budget.`
+            : ''}
+        </Text>
         <View>
           {categories.map((category) => (
             <View key={category.id} style={[styles.category, { borderBottomColor: theme.line }]}>
               <View style={{ opacity: category.archived ? 0.45 : 1 }}>
                 <Tile icon={category.icon} color={category.color} size={36} />
               </View>
-              <Text variant="bodyStrong" color={category.archived ? 'inkSoft' : 'ink'} style={{ flex: 1 }} numberOfLines={1}>
-                {category.name}
-              </Text>
+              <Pressy
+                label={`${category.name}, ${category.budget > 0 ? `limit ${formatINR(category.budget)} a month` : 'no monthly limit'}. Change`}
+                sink={0.98}
+                onPress={() => openSheet({ kind: 'categoryBudget', categoryId: category.id })}
+                style={{ flex: 1, minHeight: 44, justifyContent: 'center' }}
+              >
+                <Text variant="bodyStrong" color={category.archived ? 'inkSoft' : 'ink'} numberOfLines={1}>
+                  {category.name}
+                </Text>
+                <Text variant="caption" color="inkSoft">
+                  {category.budget > 0 ? `${formatINR(category.budget)} a month` : 'No limit. Tap to set one'}
+                </Text>
+              </Pressy>
               <Pressy
                 label={`${category.archived ? 'Show' : 'Hide'} ${category.name}`}
                 onPress={() => void attempt(() => setCategoryArchived(category.id, !category.archived))}

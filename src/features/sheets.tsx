@@ -3,7 +3,8 @@ import { StyleSheet, View } from 'react-native';
 
 import { describeError, useStore } from '@/data/store';
 import { cycleLabel, dueToRestore } from '@/lib/bills';
-import { addDays, todayKey } from '@/lib/dates';
+import { categoryLimits, limitFor } from '@/lib/budgets';
+import { addDays, monthOf, todayKey } from '@/lib/dates';
 import { formatINR, keypadToPaise, paiseToKeypad } from '@/lib/money';
 import type { BillUnit, Tx } from '@/lib/types';
 import { CATEGORY_COLORS, space } from '@/theme/tokens';
@@ -126,6 +127,7 @@ function ExpenseSheet({ tx, onClosed }: { tx?: Tx; onClosed: () => void }) {
             }}
           >
             <CategoryPicker categories={categories} selectedId={categoryId} onSelect={setCategoryId} onNew={() => setAddingCategory(true)} />
+            <LimitNote categoryId={categoryId} day={day} />
             <DayStepper day={day} today={today} onChange={setDay} max={today} />
             <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder="What was it for?" maxLength={80} />
           </ExpenseForm>
@@ -142,7 +144,7 @@ interface ExpenseFormProps {
   children: ReactNode;
   /** Rendered under the save button, for rare actions that should not sit above the keypad. */
   after?: ReactNode;
-  footer: { label: string; save: () => Promise<unknown>; done: string; remove?: () => Promise<unknown>; removed?: string };
+  footer: { label: string; save: () => Promise<unknown>; done: string; remove?: () => Promise<unknown>; removed?: string; removeLabel?: string };
 }
 
 function ExpenseForm({ close, amount, setAmount, children, after, footer }: ExpenseFormProps) {
@@ -154,7 +156,7 @@ function ExpenseForm({ close, amount, setAmount, children, after, footer }: Expe
       <InlineError text={error} />
       <Button label={footer.label} disabled={busy} onPress={() => submit(footer.save, footer.done)} />
       {footer.remove ? (
-        <Button label="Delete expense" kind="danger" disabled={busy} onPress={() => submit(footer.remove!, footer.removed ?? 'Expense deleted')} />
+        <Button label={footer.removeLabel ?? 'Delete expense'} kind="danger" disabled={busy} onPress={() => submit(footer.remove!, footer.removed ?? 'Expense deleted')} />
       ) : null}
       {after}
     </View>
@@ -318,6 +320,56 @@ function BudgetSheet({ onClosed }: { onClosed: () => void }) {
   );
 }
 
+function CategoryBudgetSheet({ categoryId, onClosed }: { categoryId: number; onClosed: () => void }) {
+  const category = useStore((s) => s.categories.find((c) => c.id === categoryId));
+  const setCategoryBudget = useStore((s) => s.setCategoryBudget);
+  const [amount, setAmount] = useState(paiseToKeypad(category?.budget ?? 0));
+  const hasLimit = (category?.budget ?? 0) > 0;
+
+  return (
+    <Sheet title={`${category?.name ?? 'Category'} limit`} onClosed={onClosed}>
+      {(close) => (
+        <ExpenseForm
+          close={close}
+          amount={amount}
+          setAmount={setAmount}
+          footer={{
+            label: 'Set monthly limit',
+            done: 'Limit set',
+            save: async () => {
+              const paise = keypadToPaise(amount);
+              if (paise === 0) throw new Error('Enter an amount above ₹0.');
+              await setCategoryBudget(categoryId, paise);
+            },
+            remove: hasLimit ? () => setCategoryBudget(categoryId, 0) : undefined,
+            removeLabel: 'Remove limit',
+            removed: 'Limit removed',
+          }}
+        >
+          <Text color="inkSoft">
+            The most you want to spend on this category in a month. Penn warns you when four fifths of it is gone, and again if you pass it.
+          </Text>
+        </ExpenseForm>
+      )}
+    </Sheet>
+  );
+}
+
+/** Under the category picker: what is left of the chosen category's limit in the month being logged to. */
+function LimitNote({ categoryId, day }: { categoryId: number | null; day: string }) {
+  const categories = useStore((s) => s.categories);
+  const txs = useStore((s) => s.txs);
+  const limit = limitFor(categoryLimits(categories, txs, monthOf(day)), categoryId);
+  if (!limit) return null;
+  return (
+    <Text variant="label" color={limit.state === 'ok' ? 'inkSoft' : 'bad'} accessibilityLiveRegion="polite">
+      {limit.left >= 0
+        ? `${limit.name}: ${formatINR(limit.left)} left of this month's ${formatINR(limit.budget)} limit`
+        : `${limit.name}: ${formatINR(-limit.left)} past this month's ${formatINR(limit.budget)} limit`}
+    </Text>
+  );
+}
+
 function CategorySheet({ onClosed }: { onClosed: () => void }) {
   return (
     <Sheet title="New category" onClosed={onClosed}>
@@ -351,6 +403,8 @@ export function SheetHost() {
       return <BudgetSheet onClosed={closeSheet} />;
     case 'category':
       return <CategorySheet onClosed={closeSheet} />;
+    case 'categoryBudget':
+      return <CategoryBudgetSheet key={sheet.categoryId} categoryId={sheet.categoryId} onClosed={closeSheet} />;
   }
 }
 

@@ -44,6 +44,8 @@ type State = {
   deleteTx: (id: number) => Promise<void>;
   addCategory: (name: string, icon: string, color: string) => Promise<number>;
   setCategoryArchived: (id: number, archived: boolean) => Promise<void>;
+  /** Monthly limit for one category, in paise. 0 removes it. */
+  setCategoryBudget: (id: number, paise: number) => Promise<void>;
   addBill: (input: BillInput) => Promise<void>;
   deleteBill: (id: number) => Promise<void>;
   payBill: (id: number) => Promise<void>;
@@ -178,7 +180,7 @@ export const useStore = create<State>((set, get) => {
       const taken = get().categories.some((c) => !c.archived && c.name.toLowerCase() === clean.toLowerCase());
       if (taken) throw new Error(`You already have a category called ${clean}.`);
       const id = await db.insertCategory(clean, icon, color);
-      set((s) => ({ categories: [...s.categories, { id, name: clean, icon, color, archived: false }] }));
+      set((s) => ({ categories: [...s.categories, { id, name: clean, icon, color, archived: false, budget: 0 }] }));
       return id;
     },
 
@@ -187,6 +189,13 @@ export const useStore = create<State>((set, get) => {
       if (archived && active.length <= 1) throw new Error('Keep at least one category.');
       await db.setCategoryArchived(id, archived);
       set((s) => ({ categories: s.categories.map((c) => (c.id === id ? { ...c, archived } : c)) }));
+    },
+
+    setCategoryBudget: async (id, paise) => {
+      requireCategory(id);
+      if (paise !== 0) assertAmount(paise);
+      await db.setCategoryBudget(id, paise);
+      set((s) => ({ categories: s.categories.map((c) => (c.id === id ? { ...c, budget: paise } : c)) }));
     },
 
     addBill: async (input) => {
