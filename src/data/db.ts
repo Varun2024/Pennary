@@ -2,7 +2,7 @@ import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
 import type { Bill, BillUnit, Category, Goal, GoalEntry, Tx } from '@/lib/types';
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 const DEFAULT_CATEGORIES: readonly (readonly [name: string, icon: string, color: string])[] = [
   ['Food', 'food', '#D9482B'],
@@ -45,56 +45,61 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
   }
   if (row.user_version === SCHEMA_VERSION) return;
 
-  // Each future version adds its own `if (row.user_version < n)` step inside this transaction.
+  // One step per version, each guarded, so an install on any older version runs only what it lacks.
   await db.withTransactionAsync(async () => {
-    await db.execAsync(`
-      CREATE TABLE categories (
-        id INTEGER PRIMARY KEY NOT NULL,
-        name TEXT NOT NULL,
-        icon TEXT NOT NULL,
-        color TEXT NOT NULL,
-        archived INTEGER NOT NULL DEFAULT 0
-      );
-      CREATE TABLE bills (
-        id INTEGER PRIMARY KEY NOT NULL,
-        name TEXT NOT NULL,
-        amount INTEGER NOT NULL CHECK (amount > 0),
-        category_id INTEGER NOT NULL REFERENCES categories(id),
-        every INTEGER NOT NULL CHECK (every > 0),
-        unit TEXT NOT NULL CHECK (unit IN ('day', 'month')),
-        anchor_day INTEGER NOT NULL,
-        next_due TEXT NOT NULL
-      );
-      CREATE TABLE transactions (
-        id INTEGER PRIMARY KEY NOT NULL,
-        amount INTEGER NOT NULL CHECK (amount > 0),
-        category_id INTEGER NOT NULL REFERENCES categories(id),
-        note TEXT NOT NULL DEFAULT '',
-        day TEXT NOT NULL,
-        created_at INTEGER NOT NULL,
-        bill_id INTEGER REFERENCES bills(id) ON DELETE SET NULL
-      );
-      CREATE INDEX transactions_day ON transactions(day);
-      CREATE TABLE goals (
-        id INTEGER PRIMARY KEY NOT NULL,
-        name TEXT NOT NULL,
-        target INTEGER NOT NULL CHECK (target > 0),
-        icon TEXT NOT NULL
-      );
-      CREATE TABLE goal_entries (
-        id INTEGER PRIMARY KEY NOT NULL,
-        goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
-        amount INTEGER NOT NULL CHECK (amount <> 0),
-        day TEXT NOT NULL
-      );
-      CREATE TABLE no_spend_days (day TEXT PRIMARY KEY NOT NULL);
-      CREATE TABLE settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
-    `);
-    for (const [name, icon, color] of DEFAULT_CATEGORIES) {
-      await db.runAsync('INSERT INTO categories (name, icon, color) VALUES (?, ?, ?)', name, icon, color);
-    }
+    if (row.user_version < 1) await createV1(db);
+    if (row.user_version < 2) await db.execAsync('ALTER TABLE transactions ADD COLUMN prev_due TEXT');
     await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   });
+}
+
+async function createV1(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(`
+    CREATE TABLE categories (
+      id INTEGER PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL,
+      icon TEXT NOT NULL,
+      color TEXT NOT NULL,
+      archived INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE bills (
+      id INTEGER PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL,
+      amount INTEGER NOT NULL CHECK (amount > 0),
+      category_id INTEGER NOT NULL REFERENCES categories(id),
+      every INTEGER NOT NULL CHECK (every > 0),
+      unit TEXT NOT NULL CHECK (unit IN ('day', 'month')),
+      anchor_day INTEGER NOT NULL,
+      next_due TEXT NOT NULL
+    );
+    CREATE TABLE transactions (
+      id INTEGER PRIMARY KEY NOT NULL,
+      amount INTEGER NOT NULL CHECK (amount > 0),
+      category_id INTEGER NOT NULL REFERENCES categories(id),
+      note TEXT NOT NULL DEFAULT '',
+      day TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      bill_id INTEGER REFERENCES bills(id) ON DELETE SET NULL
+    );
+    CREATE INDEX transactions_day ON transactions(day);
+    CREATE TABLE goals (
+      id INTEGER PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL,
+      target INTEGER NOT NULL CHECK (target > 0),
+      icon TEXT NOT NULL
+    );
+    CREATE TABLE goal_entries (
+      id INTEGER PRIMARY KEY NOT NULL,
+      goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+      amount INTEGER NOT NULL CHECK (amount <> 0),
+      day TEXT NOT NULL
+    );
+    CREATE TABLE no_spend_days (day TEXT PRIMARY KEY NOT NULL);
+    CREATE TABLE settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
+  `);
+  for (const [name, icon, color] of DEFAULT_CATEGORIES) {
+    await db.runAsync('INSERT INTO categories (name, icon, color) VALUES (?, ?, ?)', name, icon, color);
+  }
 }
 
 type CategoryRow = { id: number; name: string; icon: string; color: string; archived: number };
@@ -106,6 +111,7 @@ type TxRow = {
   day: string;
   created_at: number;
   bill_id: number | null;
+  prev_due: string | null;
 };
 type BillRow = {
   id: number;
@@ -161,6 +167,7 @@ const toTx = (r: TxRow): Tx => ({
   day: r.day,
   createdAt: r.created_at,
   billId: r.bill_id,
+  prevDue: r.prev_due,
 });
 
 const toBill = (r: BillRow): Bill => ({
@@ -190,7 +197,7 @@ function write<T>(work: (db: SQLiteDatabase) => Promise<T>): Promise<T> {
 }
 
 const INSERT_TX =
-  'INSERT INTO transactions (amount, category_id, note, day, created_at, bill_id) VALUES (?, ?, ?, ?, ?, ?)';
+  'INSERT INTO transactions (amount, category_id, note, day, created_at, bill_id, prev_due) VALUES (?, ?, ?, ?, ?, ?, ?)';
 const CLEAR_NO_SPEND = 'DELETE FROM no_spend_days WHERE day = ?';
 
 /** A spend and a no-spend mark cannot share a day, so the mark is cleared in the same transaction. */
@@ -198,7 +205,7 @@ export function insertTx(tx: NewTx): Promise<number> {
   return write(async (db) => {
     let id = 0;
     await db.withTransactionAsync(async () => {
-      const result = await db.runAsync(INSERT_TX, tx.amount, tx.categoryId, tx.note, tx.day, tx.createdAt, tx.billId);
+      const result = await db.runAsync(INSERT_TX, tx.amount, tx.categoryId, tx.note, tx.day, tx.createdAt, tx.billId, tx.prevDue);
       id = result.lastInsertRowId;
       await db.runAsync(CLEAR_NO_SPEND, tx.day);
     });
@@ -218,10 +225,14 @@ export function updateTx(tx: Tx): Promise<void> {
   );
 }
 
-export function deleteTx(id: number): Promise<void> {
-  return write(async (db) => {
-    await db.runAsync('DELETE FROM transactions WHERE id = ?', id);
-  });
+/** Deleting a bill payment can also put the bill's due date back, in the same transaction. */
+export function deleteTx(id: number, restore?: { billId: number; nextDue: string }): Promise<void> {
+  return write((db) =>
+    db.withTransactionAsync(async () => {
+      await db.runAsync('DELETE FROM transactions WHERE id = ?', id);
+      if (restore) await db.runAsync('UPDATE bills SET next_due = ? WHERE id = ?', restore.nextDue, restore.billId);
+    }),
+  );
 }
 
 export function insertCategory(name: string, icon: string, color: string): Promise<number> {
@@ -258,7 +269,7 @@ export function payBill(billId: number, nextDue: string, tx: NewTx): Promise<num
   return write(async (db) => {
     let txId = 0;
     await db.withTransactionAsync(async () => {
-      const result = await db.runAsync(INSERT_TX, tx.amount, tx.categoryId, tx.note, tx.day, tx.createdAt, billId);
+      const result = await db.runAsync(INSERT_TX, tx.amount, tx.categoryId, tx.note, tx.day, tx.createdAt, billId, tx.prevDue);
       txId = result.lastInsertRowId;
       await db.runAsync('UPDATE bills SET next_due = ? WHERE id = ?', nextDue, billId);
       await db.runAsync(CLEAR_NO_SPEND, tx.day);
@@ -299,6 +310,48 @@ export function putSettings(entries: Readonly<Record<string, string>>): Promise<
     db.withTransactionAsync(async () => {
       for (const [key, value] of Object.entries(entries)) {
         await db.runAsync('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', key, value);
+      }
+    }),
+  );
+}
+
+/**
+ * Replaces everything with the contents of a validated backup. All or nothing: if any row
+ * fails, the transaction rolls back and the existing data is untouched.
+ */
+export function replaceAll(data: Snapshot): Promise<void> {
+  return write((db) =>
+    db.withTransactionAsync(async () => {
+      // Children before parents, so foreign keys hold at every step.
+      await db.execAsync(
+        'DELETE FROM goal_entries; DELETE FROM goals; DELETE FROM transactions; DELETE FROM bills; DELETE FROM categories; DELETE FROM no_spend_days; DELETE FROM settings;',
+      );
+      for (const c of data.categories) {
+        await db.runAsync('INSERT INTO categories (id, name, icon, color, archived) VALUES (?, ?, ?, ?, ?)', c.id, c.name, c.icon, c.color, c.archived ? 1 : 0);
+      }
+      for (const b of data.bills) {
+        await db.runAsync(
+          'INSERT INTO bills (id, name, amount, category_id, every, unit, anchor_day, next_due) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          b.id, b.name, b.amount, b.categoryId, b.every, b.unit, b.anchorDay, b.nextDue,
+        );
+      }
+      for (const t of data.txs) {
+        await db.runAsync(
+          'INSERT INTO transactions (id, amount, category_id, note, day, created_at, bill_id, prev_due) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          t.id, t.amount, t.categoryId, t.note, t.day, t.createdAt, t.billId, t.prevDue,
+        );
+      }
+      for (const g of data.goals) {
+        await db.runAsync('INSERT INTO goals (id, name, target, icon) VALUES (?, ?, ?, ?)', g.id, g.name, g.target, g.icon);
+      }
+      for (const e of data.goalEntries) {
+        await db.runAsync('INSERT INTO goal_entries (id, goal_id, amount, day) VALUES (?, ?, ?, ?)', e.id, e.goalId, e.amount, e.day);
+      }
+      for (const day of data.noSpendDays) {
+        await db.runAsync('INSERT INTO no_spend_days (day) VALUES (?)', day);
+      }
+      for (const [key, value] of Object.entries(data.settings)) {
+        await db.runAsync('INSERT INTO settings (key, value) VALUES (?, ?)', key, value);
       }
     }),
   );

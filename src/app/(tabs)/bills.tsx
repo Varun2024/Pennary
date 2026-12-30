@@ -3,8 +3,8 @@ import { StyleSheet, View } from 'react-native';
 
 import { useStore } from '@/data/store';
 import { categoryOf } from '@/features/TxRow';
-import { billStatus, cycleLabel, statusLabel } from '@/lib/bills';
-import { addDays, diffDays, monthEnd, monthOf, parts, shortDate, weekdayOf } from '@/lib/dates';
+import { billStatus, cycleLabel, dueCountBy, reservedBy, statusLabel } from '@/lib/bills';
+import { addDays, monthEnd, monthOf, parts, shortDate, weekdayOf } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
 import type { Bill } from '@/lib/types';
 import { radius, space } from '@/theme/tokens';
@@ -25,8 +25,8 @@ export default function Bills() {
   const bills = useStore((s) => s.bills);
 
   const end = monthEnd(monthOf(today));
-  const dueThisMonth = bills.filter((bill) => diffDays(bill.nextDue, end) >= 0);
-  const reserved = dueThisMonth.reduce((total, bill) => total + bill.amount, 0);
+  const dueThisMonth = bills.filter((bill) => dueCountBy(bill, today, end) > 0);
+  const reserved = reservedBy(bills, today, end);
 
   return (
     <Screen tabbed>

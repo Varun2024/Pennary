@@ -16,6 +16,8 @@ export type Tx = {
   day: string;
   createdAt: number;
   billId: number | null;
+  /** For a bill payment: the due date before paying moved it, so deleting the payment can put it back. */
+  prevDue: string | null;
 };
 
 export type BillUnit = 'day' | 'month';

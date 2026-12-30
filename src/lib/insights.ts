@@ -1,3 +1,4 @@
+import { reservedBy } from './bills';
 import { addDays, diffDays, monthEnd, monthLength, monthOf, shiftMonth } from './dates';
 import type { Bill, Tx } from './types';
 
@@ -36,16 +37,14 @@ export type SafeToSpend = {
 export function safeToSpend(
   budget: number,
   txs: readonly Tx[],
-  bills: readonly Pick<Bill, 'amount' | 'nextDue'>[],
+  bills: readonly Pick<Bill, 'amount' | 'nextDue' | 'every' | 'unit'>[],
   today: string,
 ): SafeToSpend {
   const month = monthOf(today);
   const end = monthEnd(month);
   const spentMonth = monthSpend(txs, month);
   const spentToday = daySpend(txs, today);
-  const reserved = bills
-    .filter((bill) => diffDays(bill.nextDue, end) >= 0)
-    .reduce((total, bill) => total + bill.amount, 0);
+  const reserved = reservedBy(bills, today, end);
   const daysLeft = diffDays(today, end) + 1;
   // A bill paid today was held back until a moment ago. It comes out of the month like any
   // earlier spend, not out of today's allowance, or paying rent would read as overspending.

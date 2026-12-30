@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
-import { nextDueAfterPay } from '@/lib/bills';
+import { parseBackup } from '@/lib/backup';
+import { dueToRestore, nextDueAfterPay } from '@/lib/bills';
 import { isDayKey, parts, todayKey } from '@/lib/dates';
 import { isValidAmount } from '@/lib/money';
 import type { Bill, BillUnit, Category, Goal, GoalEntry, ThemePref, Tx } from '@/lib/types';
@@ -51,6 +52,8 @@ type State = {
   setBudget: (paise: number) => Promise<void>;
   setTheme: (theme: ThemePref) => Promise<void>;
   setWelcomed: () => Promise<void>;
+  /** Replaces all data with a backup file's contents. Throws, changing nothing, if the file is not valid. */
+  restore: (backupText: string) => Promise<void>;
   recordGame: (score: number) => Promise<void>;
 };
 
@@ -135,7 +138,7 @@ export const useStore = create<State>((set, get) => {
 
     addTx: async (input) => {
       const clean = cleanTx(input);
-      const row = { ...clean, createdAt: Date.now(), billId: null };
+      const row = { ...clean, createdAt: Date.now(), billId: null, prevDue: null };
       const id = await db.insertTx(row);
       set((s) => ({
         txs: [...s.txs, { ...row, id }].sort(byNewest),
@@ -155,8 +158,15 @@ export const useStore = create<State>((set, get) => {
     },
 
     deleteTx: async (id) => {
-      await db.deleteTx(id);
-      set((s) => ({ txs: s.txs.filter((t) => t.id !== id) }));
+      const tx = get().txs.find((t) => t.id === id);
+      // Deleting the latest payment of a bill undoes "Mark paid": the bill becomes due again.
+      const nextDue = tx ? dueToRestore(tx, get().txs, get().bills) : null;
+      const restore = tx && tx.billId !== null && nextDue !== null ? { billId: tx.billId, nextDue } : undefined;
+      await db.deleteTx(id, restore);
+      set((s) => ({
+        txs: s.txs.filter((t) => t.id !== id),
+        bills: restore ? s.bills.map((b) => (b.id === restore.billId ? { ...b, nextDue: restore.nextDue } : b)).sort(byDue) : s.bills,
+      }));
     },
 
     addCategory: async (name, icon, color) => {
@@ -203,7 +213,7 @@ export const useStore = create<State>((set, get) => {
       if (!bill) throw new Error('That bill no longer exists.');
       const day = todayKey();
       const nextDue = nextDueAfterPay(bill, day);
-      const row = { amount: bill.amount, categoryId: bill.categoryId, note: bill.name, day, createdAt: Date.now(), billId: id };
+      const row = { amount: bill.amount, categoryId: bill.categoryId, note: bill.name, day, createdAt: Date.now(), billId: id, prevDue: bill.nextDue };
       paying.add(id);
       let txId: number;
       try {
@@ -263,6 +273,13 @@ export const useStore = create<State>((set, get) => {
     setWelcomed: async () => {
       await db.putSettings({ welcomed: '1' });
       set((s) => ({ settings: { ...s.settings, welcomed: true } }));
+    },
+
+    restore: async (backupText) => {
+      const data = parseBackup(backupText);
+      await db.replaceAll(data);
+      await get().load();
+      if (get().status === 'error') throw new Error(get().error ?? 'The restored data could not be opened.');
     },
 
     recordGame: async (score) => {

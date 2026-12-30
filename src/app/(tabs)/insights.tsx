@@ -21,7 +21,9 @@ export default function Insights() {
   const theme = useTheme();
   const today = useToday();
   const thisMonth = monthOf(today);
-  const [month, setMonth] = useState(thisMonth);
+  // Months back from the current one, so the screen follows the calendar if left open past month end.
+  const [back, setBack] = useState(0);
+  const month = shiftMonth(thisMonth, -back);
   const txs = useStore((s) => s.txs);
   const categories = useStore((s) => s.categories);
   const goalEntries = useStore((s) => s.goalEntries);
@@ -52,11 +54,11 @@ export default function Insights() {
       <ScreenHeader title="Insights" />
 
       <View style={styles.switcher}>
-        <Pressy label="Previous month" onPress={() => setMonth(shiftMonth(month, -1))} style={[styles.arrow, { backgroundColor: theme.sunken }]}>
+        <Pressy label="Previous month" onPress={() => setBack(back + 1)} style={[styles.arrow, { backgroundColor: theme.sunken }]}>
           <Icon name="back" color={theme.ink} size={18} />
         </Pressy>
         <Text variant="heading" center style={{ flex: 1 }} accessibilityLiveRegion="polite">{monthLabel(month, true)}</Text>
-        <Pressy label="Next month" disabled={isCurrent} onPress={() => setMonth(shiftMonth(month, 1))} style={[styles.arrow, { backgroundColor: theme.sunken }]}>
+        <Pressy label="Next month" disabled={isCurrent} onPress={() => setBack(back - 1)} style={[styles.arrow, { backgroundColor: theme.sunken }]}>
           <Icon name="forward" color={theme.ink} size={18} />
         </Pressy>
       </View>

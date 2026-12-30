@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { describeError, useStore } from '@/data/store';
-import { cycleLabel } from '@/lib/bills';
+import { cycleLabel, dueToRestore } from '@/lib/bills';
 import { addDays, todayKey } from '@/lib/dates';
 import { formatINR, keypadToPaise, paiseToKeypad } from '@/lib/money';
 import type { BillUnit, Tx } from '@/lib/types';
@@ -86,6 +86,8 @@ function ExpenseSheet({ tx, onClosed }: { tx?: Tx; onClosed: () => void }) {
   const addTx = useStore((s) => s.addTx);
   const updateTx = useStore((s) => s.updateTx);
   const deleteTx = useStore((s) => s.deleteTx);
+  const allTxs = useStore((s) => s.txs);
+  const bills = useStore((s) => s.bills);
   const today = todayKey();
 
   const [amount, setAmount] = useState(tx ? paiseToKeypad(tx.amount) : '');
@@ -120,6 +122,7 @@ function ExpenseSheet({ tx, onClosed }: { tx?: Tx; onClosed: () => void }) {
               },
               done: tx ? 'Expense updated' : 'Expense saved',
               remove: tx ? () => deleteTx(tx.id) : undefined,
+              removed: tx && dueToRestore(tx, allTxs, bills) !== null ? 'Payment deleted. The bill is due again.' : undefined,
             }}
           >
             <CategoryPicker categories={categories} selectedId={categoryId} onSelect={setCategoryId} onNew={() => setAddingCategory(true)} />
@@ -139,7 +142,7 @@ interface ExpenseFormProps {
   children: ReactNode;
   /** Rendered under the save button, for rare actions that should not sit above the keypad. */
   after?: ReactNode;
-  footer: { label: string; save: () => Promise<unknown>; done: string; remove?: () => Promise<unknown> };
+  footer: { label: string; save: () => Promise<unknown>; done: string; remove?: () => Promise<unknown>; removed?: string };
 }
 
 function ExpenseForm({ close, amount, setAmount, children, after, footer }: ExpenseFormProps) {
@@ -151,7 +154,7 @@ function ExpenseForm({ close, amount, setAmount, children, after, footer }: Expe
       <InlineError text={error} />
       <Button label={footer.label} disabled={busy} onPress={() => submit(footer.save, footer.done)} />
       {footer.remove ? (
-        <Button label="Delete expense" kind="danger" disabled={busy} onPress={() => submit(footer.remove!, 'Expense deleted')} />
+        <Button label="Delete expense" kind="danger" disabled={busy} onPress={() => submit(footer.remove!, footer.removed ?? 'Expense deleted')} />
       ) : null}
       {after}
     </View>

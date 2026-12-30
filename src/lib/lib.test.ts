@@ -1,4 +1,5 @@
-import { billStatus, nextDueAfterPay, statusLabel } from './bills';
+import { parseBackup, toBackup, toCsv, type BackupData } from './backup';
+import { billStatus, dueCountBy, dueToRestore, nextDueAfterPay, reservedBy, statusLabel } from './bills';
 import { addDays, addMonthsClamped, diffDays, isDayKey, monthEnd, relativeDay, shiftMonth } from './dates';
 import { buildRound } from './game';
 import {
@@ -32,6 +33,7 @@ const tx = (day: string, rupees: number, categoryId = 1): Tx => ({
   day,
   createdAt: 0,
   billId: null,
+  prevDue: null,
 });
 
 const type = (keys: string) =>
@@ -170,6 +172,7 @@ describe('bills', () => {
 
 describe('safe to spend', () => {
   const budget = 30_000_00;
+  const monthly = { every: 1, unit: 'month' as const };
 
   test('splits the untouched budget over the days left, today included', () => {
     const result = safeToSpend(budget, [], [], '2026-11-01');
@@ -191,9 +194,9 @@ describe('safe to spend', () => {
 
   test('holds back unpaid bills due this month, including overdue ones, but not next month’s', () => {
     const bills = [
-      { amount: 2_000_00, nextDue: '2026-11-20' },
-      { amount: 900_00, nextDue: '2026-10-28' },
-      { amount: 5_000_00, nextDue: '2026-12-02' },
+      { amount: 2_000_00, nextDue: '2026-11-20', ...monthly },
+      { amount: 900_00, nextDue: '2026-10-28', ...monthly },
+      { amount: 5_000_00, nextDue: '2026-12-02', ...monthly },
     ];
     const result = safeToSpend(budget, [], bills, '2026-11-01');
     expect(result.reserved).toBe(2_900_00);
@@ -319,7 +322,7 @@ describe('headline rupees', () => {
 describe('safe to spend with bills paid today', () => {
   test('paying a held-back bill leaves today’s figure unchanged', () => {
     const budget = 30_000_00;
-    const rent = { amount: 15_000_00, nextDue: '2026-11-05' };
+    const rent = { amount: 15_000_00, nextDue: '2026-11-05', every: 1, unit: 'month' as const };
     const before = safeToSpend(budget, [], [rent], '2026-11-01');
     const payment: Tx = { ...tx('2026-11-01', 15_000), billId: 7 };
     const after = safeToSpend(budget, [payment], [], '2026-11-01');
@@ -374,5 +377,115 @@ describe('mascot', () => {
     expect(moodForScore(5, 5)).toBe('proud');
     expect(moodForScore(3, 5)).toBe('happy');
     expect(moodForScore(1, 5)).toBe('worried');
+  });
+});
+
+describe('bills held back', () => {
+  test('a 28-day plan that falls twice before month end is counted twice', () => {
+    const plan = { amount: 299_00, every: 28, unit: 'day' as const, nextDue: '2026-12-02' };
+    expect(dueCountBy(plan, '2026-12-01', '2026-12-31')).toBe(2);
+    expect(reservedBy([plan], '2026-12-01', '2026-12-31')).toBe(598_00);
+  });
+
+  test('a long-overdue day plan is counted from today, since paying restarts it', () => {
+    const plan = { every: 28, unit: 'day' as const, nextDue: '2026-10-01' };
+    expect(dueCountBy(plan, '2026-12-20', '2026-12-31')).toBe(1);
+  });
+
+  test('a monthly bill counts once however late, and not at all when due next month', () => {
+    expect(dueCountBy({ every: 1, unit: 'month', nextDue: '2026-09-05' }, '2026-12-20', '2026-12-31')).toBe(1);
+    expect(dueCountBy({ every: 1, unit: 'month', nextDue: '2027-01-05' }, '2026-12-20', '2026-12-31')).toBe(0);
+  });
+});
+
+describe('undoing a bill payment', () => {
+  const bills = [{ id: 7 }];
+  const pay = (id: number, createdAt: number, prevDue: string | null): Tx => ({ ...tx('2026-12-10', 799), id, createdAt, billId: 7, prevDue });
+
+  test('deleting the latest payment restores the due date it replaced', () => {
+    const first = pay(1, 100, '2026-11-05');
+    const second = pay(2, 200, '2026-12-05');
+    expect(dueToRestore(second, [first, second], bills)).toBe('2026-12-05');
+  });
+
+  test('deleting an older payment leaves the bill alone', () => {
+    const first = pay(1, 100, '2026-11-05');
+    const second = pay(2, 200, '2026-12-05');
+    expect(dueToRestore(first, [first, second], bills)).toBeNull();
+  });
+
+  test('nothing is restored for ordinary expenses, deleted bills, or payments from before this feature', () => {
+    expect(dueToRestore(tx('2026-12-10', 50), [], bills)).toBeNull();
+    expect(dueToRestore(pay(1, 100, '2026-11-05'), [], [])).toBeNull();
+    expect(dueToRestore(pay(1, 100, null), [], bills)).toBeNull();
+  });
+});
+
+describe('backup', () => {
+  const data: BackupData = {
+    categories: [{ id: 1, name: 'Food', icon: 'food', color: '#D9482B', archived: false }],
+    bills: [{ id: 3, name: 'Wifi', amount: 799_00, categoryId: 1, every: 1, unit: 'month', anchorDay: 5, nextDue: '2027-01-05' }],
+    txs: [{ id: 9, amount: 450_50, categoryId: 1, note: 'Lunch, "special"', day: '2026-12-30', createdAt: 5, billId: 3, prevDue: '2026-12-05' }],
+    goals: [{ id: 2, name: 'Trip', target: 50_000_00, icon: 'plane' }],
+    goalEntries: [{ id: 4, goalId: 2, amount: -500_00, day: '2026-12-01' }],
+    noSpendDays: ['2026-12-29'],
+    settings: { budget: '3000000', theme: 'dark' },
+  };
+  const file = (change: (d: Record<string, unknown>) => void = () => undefined, envelope: Record<string, unknown> = {}) => {
+    const copy = JSON.parse(JSON.stringify(data)) as Record<string, unknown>;
+    change(copy);
+    return JSON.stringify({ app: 'pennary', version: 1, exportedAt: 'x', data: copy, ...envelope });
+  };
+  const rowOf = (d: Record<string, unknown>, key: string) => (d[key] as Record<string, unknown>[])[0]!;
+
+  test('a backup restores to exactly what was saved', () => {
+    expect(parseBackup(toBackup(data, '2026-12-31T00:00:00.000Z'))).toEqual(data);
+  });
+
+  test('rejects files that are not ours or from a newer version', () => {
+    expect(() => parseBackup('not json')).toThrow('not a Pennary backup');
+    expect(() => parseBackup('{"app":"other","data":{}}')).toThrow('not a Pennary backup');
+    expect(() => parseBackup(file(undefined, { version: 2 }))).toThrow('newer version');
+  });
+
+  test('rejects damaged amounts, dates and colours', () => {
+    expect(() => parseBackup(file((d) => { rowOf(d, 'txs').amount = -5; }))).toThrow('an expense is damaged');
+    expect(() => parseBackup(file((d) => { rowOf(d, 'txs').amount = 1.5; }))).toThrow('an expense is damaged');
+    expect(() => parseBackup(file((d) => { rowOf(d, 'txs').day = '2026-02-30'; }))).toThrow('an expense is damaged');
+    expect(() => parseBackup(file((d) => { rowOf(d, 'categories').color = 'red'; }))).toThrow('a category is damaged');
+    expect(() => parseBackup(file((d) => { rowOf(d, 'bills').unit = 'week'; }))).toThrow('a bill is damaged');
+  });
+
+  test('rejects references to rows that do not exist, and repeated ids', () => {
+    expect(() => parseBackup(file((d) => { rowOf(d, 'txs').categoryId = 99; }))).toThrow('an expense is damaged');
+    expect(() => parseBackup(file((d) => { rowOf(d, 'txs').billId = 99; }))).toThrow('an expense is damaged');
+    expect(() => parseBackup(file((d) => { rowOf(d, 'goalEntries').goalId = 99; }))).toThrow('a savings entry is damaged');
+    expect(() => parseBackup(file((d) => { (d.goals as unknown[]).push(rowOf(d, 'goals')); }))).toThrow('repeats an id');
+  });
+
+  test('rejects missing tables and a backup with no categories', () => {
+    expect(() => parseBackup(file((d) => { delete d.bills; }))).toThrow('"bills" is missing');
+    expect(() => parseBackup(file((d) => { d.categories = []; d.txs = []; d.bills = []; }))).toThrow('no categories');
+  });
+
+  test('drops unknown settings and accepts payments saved before prevDue existed', () => {
+    const restored = parseBackup(file((d) => {
+      (d.settings as Record<string, unknown>).evil = 'x';
+      delete rowOf(d, 'txs').prevDue;
+    }));
+    expect(restored.settings).toEqual(data.settings);
+    expect(restored.txs[0]?.prevDue).toBeNull();
+  });
+
+  test('csv quotes commas and quotes, and defuses spreadsheet formulas', () => {
+    const csv = toCsv(
+      [data.txs[0]!, { ...tx('2026-12-28', 20), note: '=HYPERLINK("http://x")' }],
+      data.categories,
+    );
+    const lines = csv.trim().split('\r\n');
+    expect(lines[0]).toBe('Date,Amount (INR),Category,Note,Bill payment');
+    expect(lines[1]).toBe('2026-12-30,450.50,Food,"Lunch, ""special""",Yes');
+    expect(lines[2]).toContain(`"'=HYPERLINK(""http://x"")"`);
+    expect(lines[2]?.endsWith(',No')).toBe(true);
   });
 });
