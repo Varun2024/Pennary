@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pennary",
     "slug": "pennary",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -35,7 +35,28 @@
           "imageWidth": 180
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-widgets",
+        {
+          "enableAndroid": true,
+          "widgets": [
+            {
+              "name": "PennaryToday",
+              "displayName": "Safe to spend today",
+              "description": "What is left to spend today, with a shortcut to add an expense",
+              "android": {
+                "minWidth": 180,
+                "minHeight": 110,
+                "targetCellWidth": 3,
+                "targetCellHeight": 2,
+                "resizeMode": "both",
+                "initialLayout": "src/widgets/TodayWidget.tsx"
+              }
+            }
+          ]
+        }
+      ]
     ],
     "scheme": "pennary",
     "experiments": {

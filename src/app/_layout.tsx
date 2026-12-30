@@ -15,6 +15,7 @@ import { syncReminders } from '@/features/reminders';
 import { SavedHost } from '@/features/Saved';
 import { SheetHost } from '@/features/sheets';
 import { Welcome } from '@/features/Welcome';
+import { startWidgetSync } from '@/features/widget';
 import { space } from '@/theme/tokens';
 import { useIsDark, useTheme } from '@/theme/useTheme';
 import { Button, NoticeHost } from '@/ui/kit';
@@ -56,6 +57,7 @@ export default function RootLayout() {
   }, [status, bills, remindersOn, notify]);
 
   useEffect(() => startAutoBackup(), []);
+  useEffect(() => startWidgetSync(), []);
 
   // A font that fails to load must not lock anyone out of their data: system type is the fallback.
   const fontsSettled = fontsLoaded || fontError !== null;

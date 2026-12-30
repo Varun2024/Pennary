@@ -32,7 +32,7 @@ Trigger to advance: backup and restore proven on a second install.
 ## Phase 3: capture without typing (needs a development build)
 
 - [ ] SMS/UPI auto-capture: parse bank messages into suggested expenses the user confirms
-- [ ] Home-screen widget for quick add and safe-to-spend
+- [x] Home-screen widget for quick add and safe-to-spend (built 2026-12-31, needs a new APK to test)
 - [x] Subscription detection from repeating amounts (built 2026-12-31, needs no special build)
 
 Needs Android Studio or cloud builds. The owner is not publishing on the Play Store yet, so the app ships as a directly installed APK and no Play SMS declaration is needed for now. Trigger to advance: auto-capture suggests the right amount and merchant on the owner's own bank messages.

@@ -136,6 +136,14 @@ img {
 .button--ghost {
   box-shadow: inset 0 0 0 2px var(--ink);
 }
+.button--outline {
+  color: var(--paper);
+  box-shadow: inset 0 0 0 2px var(--hero-soft);
+}
+.actions--center {
+  justify-content: center;
+  margin: 0;
+}
 .button--small {
   min-height: 44px;
   padding: 0 1rem;

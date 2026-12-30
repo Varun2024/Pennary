@@ -39,6 +39,9 @@ Everything unchecked in `phases.md`. Notably: no SMS capture. The app lock is bu
 
 - No Play Store launch for now (owner, 2026-12-31). Distribution is a directly installed APK, so the Play SMS-permission review and the Play fee do not apply yet.
 
+- Releases: name the APK `Pennary.apk` every time, or the website's "latest" download link breaks. Publish with `gh release create vX.Y.Z Pennary.apk`.
+- The widget file must keep every constant inside the widget function; it runs outside the app.
+
 ## Owner preferences seen
 
 - Wants suggestions offered, then decisions made for them. Dislikes cheap copies of other apps.
