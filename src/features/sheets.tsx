@@ -6,8 +6,8 @@ import { cycleLabel, dueToRestore } from '@/lib/bills';
 import { categoryLimits, limitFor } from '@/lib/budgets';
 import { addDays, monthOf, relativeDay, todayKey } from '@/lib/dates';
 import { formatINR, keypadToPaise, paiseToKeypad } from '@/lib/money';
-import { listNames, parseFriends, splitShares, type Shares } from '@/lib/split';
-import type { BillUnit, Tx } from '@/lib/types';
+import { listNames, parseFriends, parseRupees, splitShares, type Shares } from '@/lib/split';
+import type { Bill, BillUnit, Category, Goal, Tx } from '@/lib/types';
 import { CATEGORY_COLORS, space } from '@/theme/tokens';
 import { Button, Chip, Field, InlineError } from '@/ui/kit';
 import { Sheet } from '@/ui/Sheet';
@@ -46,13 +46,17 @@ function useActiveCategories() {
 interface CategoryFormProps {
   onSaved: (id: number) => void;
   onCancel?: () => void;
+  cancelLabel?: string;
+  /** Given when changing a category that already exists. */
+  existing?: Category;
 }
 
-function CategoryForm({ onSaved, onCancel }: CategoryFormProps) {
+function CategoryForm({ onSaved, onCancel, cancelLabel, existing }: CategoryFormProps) {
   const addCategory = useStore((s) => s.addCategory);
-  const [name, setName] = useState('');
-  const [icon, setIcon] = useState('dots');
-  const [color, setColor] = useState<string>(CATEGORY_COLORS[0]);
+  const updateCategory = useStore((s) => s.updateCategory);
+  const [name, setName] = useState(existing?.name ?? '');
+  const [icon, setIcon] = useState(existing?.icon ?? 'dots');
+  const [color, setColor] = useState<string>(existing?.color ?? CATEGORY_COLORS[0]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -60,7 +64,12 @@ function CategoryForm({ onSaved, onCancel }: CategoryFormProps) {
     if (busy) return;
     setBusy(true);
     try {
-      onSaved(await addCategory(name, icon, color));
+      if (existing) {
+        await updateCategory(existing.id, name, icon, color);
+        onSaved(existing.id);
+      } else {
+        onSaved(await addCategory(name, icon, color));
+      }
     } catch (failure: unknown) {
       setError(describeError(failure));
       setBusy(false);
@@ -76,11 +85,11 @@ function CategoryForm({ onSaved, onCancel }: CategoryFormProps) {
           setName(text);
           setError(null);
         }}
-        placeholder="Pets, Chai, Petrol" maxLength={32} autoFocus />
+        placeholder="Pets, Chai, Petrol" maxLength={32} autoFocus={!existing} />
       <LookPicker icon={icon} color={color} onIcon={setIcon} onColor={setColor} />
       <InlineError text={error} />
-      <Button label="Add category" disabled={busy} onPress={save} />
-      {onCancel ? <Button label="Back to expense" kind="quiet" onPress={onCancel} /> : null}
+      <Button label={existing ? 'Save category' : 'Add category'} disabled={busy} onPress={save} />
+      {onCancel ? <Button label={cancelLabel ?? 'Back to expense'} kind="quiet" onPress={onCancel} /> : null}
     </View>
   );
 }
@@ -101,15 +110,22 @@ function ExpenseSheet({ tx, onClosed }: { tx?: Tx; onClosed: () => void }) {
   const [addingCategory, setAddingCategory] = useState(false);
   const [splitting, setSplitting] = useState(false);
   const [friendsText, setFriendsText] = useState('');
+  const [friendPaid, setFriendPaid] = useState(false);
+  const [payer, setPayer] = useState('');
+  const [myShareText, setMyShareText] = useState('');
+  const addOwedTx = useStore((s) => s.addOwedTx);
   const addSplitTx = useStore((s) => s.addSplitTx);
 
   const paise = keypadToPaise(amount);
-  const friends = splitting ? parseFriends(friendsText) : [];
+  const friends = splitting && !friendPaid ? parseFriends(friendsText) : [];
+  // An own share typed by the person; undefined means split equally.
+  const typedShare = myShareText.trim() === '' ? undefined : parseRupees(myShareText);
+  const owing = splitting && friendPaid;
   // Your share once the bill is split, or null while the split is not yet possible.
   let shares: Shares | null = null;
   if (friends.length > 0 && paise > 0) {
     try {
-      shares = splitShares(paise, friends.length);
+      shares = typedShare === null ? null : splitShares(paise, friends.length, typedShare);
     } catch {
       shares = null;
     }
@@ -139,7 +155,10 @@ function ExpenseSheet({ tx, onClosed }: { tx?: Tx; onClosed: () => void }) {
               save: () => {
                 const input = { amount: paise, categoryId: categoryId ?? -1, note, day };
                 if (tx) return updateTx(tx.id, input);
-                return splitting ? addSplitTx(input, friends) : addTx(input);
+                if (owing) return addOwedTx(input, payer);
+                if (!splitting) return addTx(input);
+                if (typedShare === null) throw new Error('Enter your share as a plain amount, such as 150 or 150.50.');
+                return addSplitTx(input, friends, typedShare);
               },
               done: tx ? 'Expense updated' : 'Expense saved',
               onSaved: tx || !picked
@@ -148,7 +167,11 @@ function ExpenseSheet({ tx, onClosed }: { tx?: Tx; onClosed: () => void }) {
                     celebrate({
                       heading: 'Logged',
                       title: note.trim() === '' ? picked.name : note.trim(),
-                      caption: shares ? `Your share · split with ${listNames(friends)}` : `${picked.name} · ${relativeDay(day, today)}`,
+                      caption: owing
+                        ? `Your share · you owe ${payer.trim()}`
+                        : shares
+                          ? `Your share · split with ${listNames(friends)}`
+                          : `${picked.name} · ${relativeDay(day, today)}`,
                       amount: logged,
                       icon: picked.icon,
                       color: picked.color,
@@ -167,6 +190,19 @@ function ExpenseSheet({ tx, onClosed }: { tx?: Tx; onClosed: () => void }) {
                   <Chip label="Split with friends" selected={splitting} onPress={() => setSplitting(!splitting)} />
                 </View>
                 {splitting ? (
+                  <View style={styles.wrap}>
+                    <Chip label="I paid" selected={!friendPaid} onPress={() => setFriendPaid(false)} />
+                    <Chip label="A friend paid" selected={friendPaid} onPress={() => setFriendPaid(true)} />
+                  </View>
+                ) : null}
+                {owing ? (
+                  <>
+                    <Field label="Who paid?" value={payer} onChangeText={setPayer} placeholder="Asha" maxLength={24} autoCapitalize="words" />
+                    <Text variant="label" color="inkSoft">
+                      Enter only your share. It is logged as your spending, and Bills will remind you that you owe it.
+                    </Text>
+                  </>
+                ) : splitting ? (
                   <>
                     <Field
                       label="Who with? Separate names with commas"
@@ -176,8 +212,18 @@ function ExpenseSheet({ tx, onClosed }: { tx?: Tx; onClosed: () => void }) {
                       maxLength={200}
                       autoCapitalize="words"
                     />
-                    <Text variant="label" color="inkSoft" accessibilityLiveRegion="polite">
-                      {shares
+                    <Field
+                      label="Your share in rupees (leave empty to split equally)"
+                      value={myShareText}
+                      onChangeText={setMyShareText}
+                      placeholder="150"
+                      maxLength={10}
+                      keyboardType="decimal-pad"
+                    />
+                    <Text variant="label" color={typedShare === null ? 'bad' : 'inkSoft'} accessibilityLiveRegion="polite">
+                      {typedShare === null
+                        ? 'Your share should be a plain amount, such as 150 or 150.50.'
+                        : shares
                         ? `Enter the whole bill. Your share is ${formatINR(shares.mine)}; ${listNames(friends)} ${friends.length === 1 ? 'owes' : 'each owe'} you ${formatINR(shares.each)}.`
                         : 'Enter the whole bill and at least one name. Only your share is logged as your spending.'}
                     </Text>
@@ -226,31 +272,33 @@ const CYCLES: readonly { every: number; unit: BillUnit }[] = [
   { every: 12, unit: 'month' },
 ];
 
-function BillSheet({ onClosed }: { onClosed: () => void }) {
+function BillSheet({ bill, onClosed }: { bill?: Bill; onClosed: () => void }) {
   const categories = useActiveCategories();
   const addBill = useStore((s) => s.addBill);
+  const updateBill = useStore((s) => s.updateBill);
   const today = todayKey();
   const fallback = categories.find((c) => c.name === 'Bills') ?? categories[0];
 
-  const [name, setName] = useState('');
-  const [amount, setAmount] = useState('');
-  const [categoryId, setCategoryId] = useState<number | null>(fallback?.id ?? null);
-  const [cycle, setCycle] = useState(0);
-  const [nextDue, setNextDue] = useState(today);
+  const [name, setName] = useState(bill?.name ?? '');
+  const [amount, setAmount] = useState(bill ? paiseToKeypad(bill.amount) : '');
+  const [categoryId, setCategoryId] = useState<number | null>(bill?.categoryId ?? fallback?.id ?? null);
+  const [cycle, setCycle] = useState(() => Math.max(0, CYCLES.findIndex((c) => c.every === bill?.every && c.unit === bill?.unit)));
+  const [nextDue, setNextDue] = useState(bill?.nextDue ?? today);
 
   return (
-    <Sheet title="Add a bill" onClosed={onClosed}>
+    <Sheet title={bill ? 'Edit bill' : 'Add a bill'} onClosed={onClosed}>
       {(close) => (
         <ExpenseForm
           close={close}
           amount={amount}
           setAmount={setAmount}
           footer={{
-            label: 'Track this bill',
-            done: 'Bill added',
+            label: bill ? 'Save changes' : 'Track this bill',
+            done: bill ? 'Bill updated' : 'Bill added',
             save: () => {
               const picked = CYCLES[cycle] ?? CYCLES[0]!;
-              return addBill({ name, amount: keypadToPaise(amount), categoryId: categoryId ?? -1, ...picked, nextDue });
+              const input = { name, amount: keypadToPaise(amount), categoryId: categoryId ?? -1, ...picked, nextDue };
+              return bill ? updateBill(bill.id, input) : addBill(input);
             },
           }}
         >
@@ -274,20 +322,25 @@ function BillSheet({ onClosed }: { onClosed: () => void }) {
   );
 }
 
-function GoalSheet({ onClosed }: { onClosed: () => void }) {
+function GoalSheet({ goal, onClosed }: { goal?: Goal; onClosed: () => void }) {
   const addGoal = useStore((s) => s.addGoal);
-  const [name, setName] = useState('');
-  const [amount, setAmount] = useState('');
-  const [icon, setIcon] = useState('flag');
+  const updateGoal = useStore((s) => s.updateGoal);
+  const [name, setName] = useState(goal?.name ?? '');
+  const [amount, setAmount] = useState(goal ? paiseToKeypad(goal.target) : '');
+  const [icon, setIcon] = useState(goal?.icon ?? 'flag');
 
   return (
-    <Sheet title="New savings goal" onClosed={onClosed}>
+    <Sheet title={goal ? 'Edit goal' : 'New savings goal'} onClosed={onClosed}>
       {(close) => (
         <ExpenseForm
           close={close}
           amount={amount}
           setAmount={setAmount}
-          footer={{ label: 'Start saving', done: 'Goal created', save: () => addGoal(name, keypadToPaise(amount), icon) }}
+          footer={{
+            label: goal ? 'Save changes' : 'Start saving',
+            done: goal ? 'Goal updated' : 'Goal created',
+            save: () => (goal ? updateGoal(goal.id, name, keypadToPaise(amount), icon) : addGoal(name, keypadToPaise(amount), icon)),
+          }}
         >
           <Field label="What are you saving for?" value={name} onChangeText={setName} placeholder="Emergency fund, New phone" maxLength={32} />
           <LookPicker icon={icon} color={CATEGORY_COLORS[2]} onIcon={setIcon} />
@@ -312,7 +365,12 @@ function GoalEntrySheet({ goalId, onClosed }: { goalId: number; onClosed: () => 
           close={close}
           amount={amount}
           setAmount={setAmount}
-          after={<DeleteGoal onDelete={() => deleteGoal(goalId)} close={close} />}
+          after={
+            <>
+              {goal ? <Button label="Rename or change the target" kind="quiet" onPress={() => useUi.getState().openSheet({ kind: 'goal', goal })} /> : null}
+              <DeleteGoal onDelete={() => deleteGoal(goalId)} close={close} />
+            </>
+          }
           footer={{
             label: takingOut ? 'Take out' : 'Add to goal',
             done: takingOut ? 'Money taken out' : 'Saved. Nice.',
@@ -375,16 +433,59 @@ function BudgetSheet({ onClosed }: { onClosed: () => void }) {
   );
 }
 
+function IncomeSheet({ onClosed }: { onClosed: () => void }) {
+  const income = useStore((s) => s.settings.income);
+  const setIncome = useStore((s) => s.setIncome);
+  const [amount, setAmount] = useState(paiseToKeypad(income));
+
+  return (
+    <Sheet title="Monthly income" onClosed={onClosed}>
+      {(close) => (
+        <ExpenseForm
+          close={close}
+          amount={amount}
+          setAmount={setAmount}
+          footer={{
+            label: 'Set income',
+            done: 'Income set',
+            save: () => setIncome(keypadToPaise(amount)),
+            remove: income > 0 ? () => setIncome(0) : undefined,
+            removeLabel: 'Remove income',
+            removed: 'Income removed',
+          }}
+        >
+          <Text color="inkSoft">
+            What comes in each month after tax. Insights uses it to show how much of your income you kept. It stays on this phone.
+          </Text>
+        </ExpenseForm>
+      )}
+    </Sheet>
+  );
+}
+
 function CategoryBudgetSheet({ categoryId, onClosed }: { categoryId: number; onClosed: () => void }) {
   const category = useStore((s) => s.categories.find((c) => c.id === categoryId));
   const setCategoryBudget = useStore((s) => s.setCategoryBudget);
   const [amount, setAmount] = useState(paiseToKeypad(category?.budget ?? 0));
   const hasLimit = (category?.budget ?? 0) > 0;
+  const [editing, setEditing] = useState(false);
 
   return (
-    <Sheet title={`${category?.name ?? 'Category'} limit`} onClosed={onClosed}>
-      {(close) => (
+    <Sheet title={editing ? 'Edit category' : `${category?.name ?? 'Category'} limit`} onClosed={onClosed}>
+      {(close) =>
+        editing && category ? (
+          <CategoryForm
+            existing={category}
+            cancelLabel="Back to the limit"
+            onCancel={() => setEditing(false)}
+            onSaved={() => {
+              useUi.getState().notify('Category updated');
+              setEditing(false);
+            }}
+          />
+        ) : (
         <ExpenseForm
+          after={<Button label="Rename or change icon and colour" kind="quiet" onPress={() => setEditing(true)} />}
           close={close}
           amount={amount}
           setAmount={setAmount}
@@ -405,7 +506,8 @@ function CategoryBudgetSheet({ categoryId, onClosed }: { categoryId: number; onC
             The most you want to spend on this category in a month. Penn warns you when four fifths of it is gone, and again if you pass it.
           </Text>
         </ExpenseForm>
-      )}
+        )
+      }
     </Sheet>
   );
 }
@@ -449,13 +551,15 @@ export function SheetHost() {
     case 'expense':
       return <ExpenseSheet key={sheet.tx?.id ?? 'new'} tx={sheet.tx} onClosed={closeSheet} />;
     case 'bill':
-      return <BillSheet onClosed={closeSheet} />;
+      return <BillSheet key={sheet.bill?.id ?? 'new'} bill={sheet.bill} onClosed={closeSheet} />;
     case 'goal':
-      return <GoalSheet onClosed={closeSheet} />;
+      return <GoalSheet key={sheet.goal?.id ?? 'new'} goal={sheet.goal} onClosed={closeSheet} />;
     case 'goalEntry':
       return <GoalEntrySheet goalId={sheet.goalId} onClosed={closeSheet} />;
     case 'budget':
       return <BudgetSheet onClosed={closeSheet} />;
+    case 'income':
+      return <IncomeSheet onClosed={closeSheet} />;
     case 'category':
       return <CategorySheet onClosed={closeSheet} />;
     case 'categoryBudget':

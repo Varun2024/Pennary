@@ -1,24 +1,25 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { useStore } from '@/data/store';
 import { categoryOf } from '@/features/TxRow';
 import { categoryLimits, limitFor } from '@/lib/budgets';
 import { monthLabel, monthOf, parts, shiftMonth, shortDate, toKey } from '@/lib/dates';
-import { categoryBreakdown, dailySeries, monthSpend, monthToDateCompare } from '@/lib/insights';
+import { categoryBreakdown, dailySeries, keptOfIncome, monthSpend, monthToDateCompare } from '@/lib/insights';
 import { formatINR } from '@/lib/money';
 import { radius, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 import { Bars, Donut, Progress, type Slice } from '@/ui/charts';
 import { Icon } from '@/ui/Icon';
-import { Button, Empty, ScreenHeader, Tile } from '@/ui/kit';
+import { Button, Chip, Empty, ScreenHeader, Tile } from '@/ui/kit';
 import { Pressy } from '@/ui/Pressy';
 import { Screen, useToday } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
 import { useUi } from '@/ui/uiStore';
 
 const MAX_SLICES = 5;
+const MONTHS_SHOWN = 12;
 
 export default function Insights() {
   const theme = useTheme();
@@ -33,8 +34,10 @@ export default function Insights() {
   const openSheet = useUi((s) => s.openSheet);
 
   const isCurrent = month === thisMonth;
+  const income = useStore((s) => s.settings.income);
   const total = monthSpend(txs, month);
   const breakdown = categoryBreakdown(txs, month);
+  const kept = keptOfIncome(income, total);
   const series = dailySeries(txs, month);
   const todayIndex = parts(today).d - 1;
   const saved = goalEntries.filter((e) => e.day.startsWith(month)).reduce((sum, e) => sum + e.amount, 0);
@@ -58,15 +61,13 @@ export default function Insights() {
     <Screen tabbed>
       <ScreenHeader title="Insights" />
 
-      <View style={styles.switcher}>
-        <Pressy label="Previous month" onPress={() => setBack(back + 1)} style={[styles.arrow, { backgroundColor: theme.sunken }]}>
-          <Icon name="back" color={theme.ink} size={18} />
-        </Pressy>
-        <Text variant="heading" center style={{ flex: 1 }} accessibilityLiveRegion="polite">{monthLabel(month, true)}</Text>
-        <Pressy label="Next month" disabled={isCurrent} onPress={() => setBack(back - 1)} style={[styles.arrow, { backgroundColor: theme.sunken }]}>
-          <Icon name="forward" color={theme.ink} size={18} />
-        </Pressy>
-      </View>
+      {/* Months as named chips, newest first: arrows here read as "go back" rather than "change month". */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.months} contentContainerStyle={styles.monthRow}>
+        {Array.from({ length: MONTHS_SHOWN }, (_, i) => i).map((i) => (
+          <Chip key={i} label={i === 0 ? 'This month' : monthLabel(shiftMonth(thisMonth, -i))} selected={i === back} onPress={() => setBack(i)} />
+        ))}
+      </ScrollView>
+      <Text variant="heading" accessibilityLiveRegion="polite" style={{ marginBottom: space.md }}>{monthLabel(month, true)}</Text>
 
       {total === 0 ? (
         <Empty
@@ -80,6 +81,13 @@ export default function Insights() {
           <Text variant="label" color="inkSoft">{isCurrent ? 'Spent so far' : 'Spent'}</Text>
           <Text variant="hero" tabular numberOfLines={1} adjustsFontSizeToFit>{formatINR(total)}</Text>
           {isCurrent ? <Compare today={today} /> : null}
+          {kept ? (
+            <Text variant="label" color={kept.kept >= 0 ? 'good' : 'bad'} style={{ marginTop: 2 }}>
+              {kept.kept >= 0
+                ? `${isCurrent ? 'So far you have kept' : 'You kept'} ${formatINR(kept.kept)} of your ${formatINR(income)} income (${Math.round(kept.rate * 100)}%)`
+                : `You spent ${formatINR(-kept.kept)} more than your ${formatINR(income)} income`}
+            </Text>
+          ) : null}
           {saved !== 0 ? (
             <Text variant="caption" color="inkSoft" style={{ marginTop: 2 }}>
               {saved > 0 ? `${formatINR(saved)} moved into savings this month` : `${formatINR(-saved)} taken out of savings this month`}
@@ -186,8 +194,8 @@ function Compare({ today }: { today: string }) {
 }
 
 const styles = StyleSheet.create({
-  switcher: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginBottom: space.xl },
-  arrow: { width: 44, height: 44, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },
+  months: { marginHorizontal: -space.xl, marginBottom: space.lg, flexGrow: 0 },
+  monthRow: { paddingHorizontal: space.xl, gap: space.sm },
   compare: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
   block: { marginTop: space.xxl },
   panel: { padding: space.lg, borderRadius: radius.card, borderWidth: 1, gap: 2 },

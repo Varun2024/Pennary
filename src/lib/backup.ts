@@ -6,7 +6,7 @@ export const BACKUP_VERSION = 1;
 export const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
 const MAX_ROWS = 200_000;
 const MAX_TEXT = 80;
-const SETTING_KEYS = ['budget', 'theme', 'gameBest', 'gameLastDay', 'gameLastScore', 'welcomed', 'reminders', 'habitDay', 'guessBest', 'dismissedRepeats'] as const;
+const SETTING_KEYS = ['budget', 'income', 'theme', 'gameBest', 'gameLastDay', 'gameLastScore', 'welcomed', 'reminders', 'habitDay', 'guessBest', 'dismissedRepeats'] as const;
 
 export type BackupData = {
   categories: Category[];
@@ -122,9 +122,10 @@ export function parseBackup(text: string): BackupData {
 
   // Backups made before splitting existed have no "ious".
   const ious = (data.ious === undefined ? [] : rows(data, 'ious')).map((r): Iou => {
-    const ok = isId(r.id) && isText(r.name, 24) && r.name !== '' && isMoney(r.amount) && isText(r.note) && isDay(r.day) && typeof r.settled === 'boolean';
+    const ok = isId(r.id) && isText(r.name, 24) && r.name !== '' && isMoney(r.amount) && isText(r.note) && isDay(r.day) && typeof r.settled === 'boolean' &&
+      (r.owesMe === undefined || typeof r.owesMe === 'boolean');
     if (!ok) fail('a split is damaged');
-    return { id: r.id as number, name: r.name as string, amount: r.amount as number, note: r.note as string, day: r.day as string, settled: r.settled as boolean };
+    return { id: r.id as number, name: r.name as string, amount: r.amount as number, note: r.note as string, day: r.day as string, settled: r.settled as boolean, owesMe: (r.owesMe as boolean | undefined) ?? true };
   });
   uniqueIds(ious, 'ious');
 

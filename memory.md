@@ -37,6 +37,8 @@ Everything unchecked in `phases.md`. Notably: no SMS capture. The app lock is bu
 
 - Automatic backup must never write when the app is empty, and erase-all must turn it off: both protect the last good backup file from being overwritten.
 
+- No Play Store launch for now (owner, 2026-12-31). Distribution is a directly installed APK, so the Play SMS-permission review and the Play fee do not apply yet.
+
 ## Owner preferences seen
 
 - Wants suggestions offered, then decisions made for them. Dislikes cheap copies of other apps.

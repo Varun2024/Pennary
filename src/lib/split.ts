@@ -18,16 +18,28 @@ export function parseFriends(text: string): string[] {
 export type Shares = { mine: number; each: number };
 
 /**
- * An equal split of a bill you paid, among you and your friends. Friends owe whole paise,
- * rounded down; any odd paise left over stay with you, so the parts always add up to the total.
+ * A split of a bill you paid, among you and your friends. Without `myShare` everyone pays the
+ * same; with it, you take that much and the friends divide the rest equally. Friends owe whole
+ * paise, rounded down, and any odd paise stay with you, so the parts always add up to the total.
  */
-export function splitShares(total: number, friends: number): Shares {
+export function splitShares(total: number, friends: number, myShare?: number): Shares {
   if (!Number.isInteger(total) || total <= 0 || !Number.isInteger(friends) || friends < 1) {
     throw new Error('A split needs an amount and at least one friend.');
   }
-  const each = Math.floor(total / (friends + 1));
+  if (myShare !== undefined && (!Number.isInteger(myShare) || myShare < 0 || myShare >= total)) {
+    throw new Error('Your share must be less than the whole bill.');
+  }
+  const each = myShare === undefined ? Math.floor(total / (friends + 1)) : Math.floor((total - myShare) / friends);
   if (each === 0) throw new Error('That amount is too small to split.');
   return { each, mine: total - each * friends };
+}
+
+/** "150" or "150.5" typed into a field, as paise. Null if it is not a plain amount. */
+export function parseRupees(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^\d{1,7}(\.\d{1,2})?$/.test(trimmed)) return null;
+  const [int = '0', frac = ''] = trimmed.split('.');
+  return Number(int) * 100 + Number(frac.padEnd(2, '0'));
 }
 
 /** "Asha", "Asha and Ravi", "Asha, Ravi and Meera" */

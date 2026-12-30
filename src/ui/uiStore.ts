@@ -1,14 +1,15 @@
 import { create } from 'zustand';
 
 import { describeError } from '@/data/store';
-import type { Tx } from '@/lib/types';
+import type { Bill, Goal, Tx } from '@/lib/types';
 
 export type SheetState =
   | { kind: 'expense'; tx?: Tx }
-  | { kind: 'bill' }
-  | { kind: 'goal' }
+  | { kind: 'bill'; bill?: Bill }
+  | { kind: 'goal'; goal?: Goal }
   | { kind: 'goalEntry'; goalId: number }
   | { kind: 'budget' }
+  | { kind: 'income' }
   | { kind: 'category' }
   | { kind: 'categoryBudget'; categoryId: number };
 

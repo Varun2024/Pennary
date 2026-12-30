@@ -69,6 +69,19 @@ export default function Settings() {
         <Icon name="forward" color={theme.ink} size={18} />
       </Pressy>
 
+      <Pressy
+        label={`Monthly income, ${settings.income > 0 ? formatINR(settings.income) : 'not set'}. Change`}
+        sink={0.98}
+        onPress={() => openSheet({ kind: 'income' })}
+        style={[styles.row, { backgroundColor: theme.surface, borderColor: theme.line, marginTop: space.sm }]}
+      >
+        <View style={{ flex: 1 }}>
+          <Text variant="caption" color="inkSoft">Monthly income (optional)</Text>
+          <Text variant="title" tabular>{settings.income > 0 ? formatINR(settings.income) : 'Not set'}</Text>
+        </View>
+        <Icon name="forward" color={theme.ink} size={18} />
+      </Pressy>
+
       <View style={styles.section}>
         <Text variant="heading">Appearance</Text>
         <View style={styles.wrap}>

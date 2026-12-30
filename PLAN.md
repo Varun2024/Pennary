@@ -76,4 +76,11 @@ src/lib        pure logic + lib.test.ts
 - Data that survives a reinstall: automatic backup rewrites a file in a folder the owner chooses outside the app (never when the app is empty, so a fresh install cannot overwrite it), and the welcome screen offers "I have a backup file to restore". Android cloud backup is enabled for standalone builds. Untested on a phone.
 - Erase all my data in Settings (asks twice, keeps only the app lock, switches automatic backup off).
 - Expense history: reachable from Settings as well as Today, with search by note or category; tapping a row edits or deletes it.
+- Owner then asked for the top History button to be removed (they had missed the existing link); "All expenses" beside the Today heading is now a filled pill with an icon instead.
+- The "notification bug" was the Expo Go push-notifications warning, confirmed by the owner. It is harmless and already silenced.
+- Owner feedback acted on: a labelled History button at the top of Today (since removed); Insights month arrows (read as "go back") replaced by named month chips.
+- Remaining buildables done: edit a bill (tap its top row), rename or restyle a category (from its limit sheet), edit a goal, unequal splits (your own share), bills a friend paid ("You owe" list), optional monthly income with a "kept" line on Insights, and drag-down-to-close on sheets. Schema v5 adds `ious.owes_me`. 88 tests.
+- Owner has created an Expo cloud account, which unlocks real Android builds (APK, SMS auto-logging, widget). Not yet logged in from this machine.
+- Queued by the owner: a launch website, and letting an AI agent use the app (both in `phases.md`).
+- eas-cli 28.5.0 installed globally and `eas.json` added with a `preview` profile that builds an installable APK. Waiting on the owner to run `eas login`; then `eas init` and `eas build -p android --profile preview`.
 - Still to check on the phone: fonts, safe areas, back button, backup and restore, automatic backup to a folder, a reminder arriving, and the features built today.

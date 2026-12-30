@@ -2,7 +2,7 @@ import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
 import type { Bill, BillUnit, Category, Goal, GoalEntry, Iou, Tx } from '@/lib/types';
 
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 const DEFAULT_CATEGORIES: readonly (readonly [name: string, icon: string, color: string])[] = [
   ['Food', 'food', '#D9482B'],
@@ -62,6 +62,7 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
         );
       `);
     }
+    if (row.user_version < 5) await db.execAsync('ALTER TABLE ious ADD COLUMN owes_me INTEGER NOT NULL DEFAULT 1');
     await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   });
 }
@@ -137,7 +138,7 @@ type BillRow = {
   next_due: string;
 };
 type GoalEntryRow = { id: number; goal_id: number; amount: number; day: string };
-type IouRow = { id: number; name: string; amount: number; note: string; day: string; settled: number };
+type IouRow = { id: number; name: string; amount: number; note: string; day: string; settled: number; owes_me: number };
 
 export type Snapshot = {
   categories: Category[];
@@ -165,7 +166,7 @@ export async function loadAll(): Promise<Snapshot> {
   ]);
   const ious = await db.getAllAsync<IouRow>('SELECT * FROM ious ORDER BY id');
   return {
-    ious: ious.map((i) => ({ ...i, settled: i.settled === 1 })),
+    ious: ious.map((i) => ({ id: i.id, name: i.name, amount: i.amount, note: i.note, day: i.day, settled: i.settled === 1, owesMe: i.owes_me === 1 })),
     categories: categories.map((c) => ({ ...c, archived: c.archived === 1 })),
     txs: txs.map(toTx),
     bills: bills.map(toBill),
@@ -240,7 +241,7 @@ export function insertSplitTx(tx: NewTx, ious: readonly Omit<Iou, 'id'>[]): Prom
       txId = result.lastInsertRowId;
       await db.runAsync(CLEAR_NO_SPEND, tx.day);
       for (const iou of ious) {
-        const row = await db.runAsync('INSERT INTO ious (name, amount, note, day) VALUES (?, ?, ?, ?)', iou.name, iou.amount, iou.note, iou.day);
+        const row = await db.runAsync('INSERT INTO ious (name, amount, note, day, owes_me) VALUES (?, ?, ?, ?, ?)', iou.name, iou.amount, iou.note, iou.day, iou.owesMe ? 1 : 0);
         iouIds.push(row.lastInsertRowId);
       }
     });
@@ -302,6 +303,27 @@ export function insertBill(bill: NewBill): Promise<number> {
       bill.name, bill.amount, bill.categoryId, bill.every, bill.unit, bill.anchorDay, bill.nextDue,
     );
     return result.lastInsertRowId;
+  });
+}
+
+export function updateBill(bill: Bill): Promise<void> {
+  return write(async (db) => {
+    await db.runAsync(
+      'UPDATE bills SET name = ?, amount = ?, category_id = ?, every = ?, unit = ?, anchor_day = ?, next_due = ? WHERE id = ?',
+      bill.name, bill.amount, bill.categoryId, bill.every, bill.unit, bill.anchorDay, bill.nextDue, bill.id,
+    );
+  });
+}
+
+export function updateCategory(id: number, name: string, icon: string, color: string): Promise<void> {
+  return write(async (db) => {
+    await db.runAsync('UPDATE categories SET name = ?, icon = ?, color = ? WHERE id = ?', name, icon, color, id);
+  });
+}
+
+export function updateGoal(id: number, name: string, target: number, icon: string): Promise<void> {
+  return write(async (db) => {
+    await db.runAsync('UPDATE goals SET name = ?, target = ?, icon = ? WHERE id = ?', name, target, icon, id);
   });
 }
 
@@ -410,8 +432,8 @@ export function replaceAll(data: Snapshot): Promise<void> {
       }
       for (const i of data.ious) {
         await db.runAsync(
-          'INSERT INTO ious (id, name, amount, note, day, settled) VALUES (?, ?, ?, ?, ?, ?)',
-          i.id, i.name, i.amount, i.note, i.day, i.settled ? 1 : 0,
+          'INSERT INTO ious (id, name, amount, note, day, settled, owes_me) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          i.id, i.name, i.amount, i.note, i.day, i.settled ? 1 : 0, i.owesMe ? 1 : 0,
         );
       }
       for (const day of data.noSpendDays) {

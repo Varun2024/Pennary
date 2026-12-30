@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { BackHandler, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { BackHandler, Keyboard, PanResponder, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { radius, space } from '@/theme/tokens';
@@ -13,6 +13,8 @@ import { Text } from './Text';
 const OPEN_MS = 280;
 const CLOSE_MS = 200;
 const OFFSCREEN = 900;
+const DISMISS_PX = 110;
+const DISMISS_SPEED = 0.9;
 
 interface SheetProps {
   title: string;
@@ -89,8 +91,24 @@ export function Sheet({ title, onClosed, children }: SheetProps) {
     };
   }, [close]);
 
+  // Pulling the header down drags the sheet with the finger; far or fast enough closes it.
+  const drag = useSharedValue(0);
+  const responder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_event, gesture) => gesture.dy > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+        onPanResponderMove: (_event, gesture) => drag.set(Math.max(0, gesture.dy)),
+        onPanResponderRelease: (_event, gesture) => {
+          if (gesture.dy > DISMISS_PX || gesture.vy > DISMISS_SPEED) close();
+          else drag.set(withSpring(0, { damping: 20, stiffness: 260 }));
+        },
+        onPanResponderTerminate: () => drag.set(withSpring(0, { damping: 20, stiffness: 260 })),
+      }),
+    [close, drag],
+  );
+
   const scrimStyle = useAnimatedStyle(() => ({ opacity: progress.get() }));
-  const panelStyle = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - progress.get()) * OFFSCREEN }] }));
+  const panelStyle = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - progress.get()) * OFFSCREEN + drag.get() }] }));
 
   return (
     <View ref={root} onLayout={() => fit(keyboardTop)} style={StyleSheet.absoluteFill} accessibilityViewIsModal>
@@ -111,11 +129,14 @@ export function Sheet({ title, onClosed, children }: SheetProps) {
             panelStyle,
           ]}
         >
+          <View {...responder.panHandlers}>
+            <View style={[styles.grip, { backgroundColor: theme.line }]} />
           <View style={styles.header}>
             <Text variant="title" accessibilityRole="header">{title}</Text>
             <Pressy label="Close" onPress={close} style={[styles.close, { backgroundColor: theme.sunken }]}>
               <Icon name="close" color={theme.ink} size={20} />
             </Pressy>
+          </View>
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} bounces={false}>
             {children(close)}
@@ -135,11 +156,12 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderRightWidth: 1,
     paddingHorizontal: space.xl,
-    paddingTop: space.xl,
+    paddingTop: space.md,
     width: '100%',
     maxWidth: 560,
     alignSelf: 'center',
   },
+  grip: { width: 44, height: 5, borderRadius: 3, alignSelf: 'center', marginBottom: space.md },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.lg },
   close: { width: 44, height: 44, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },
 });

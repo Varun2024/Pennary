@@ -56,21 +56,30 @@ export function Suggestions({ today }: { today: string }) {
   );
 }
 
-/** What friends still owe from bills that were split. */
+/** Both directions of split bills: what friends owe you, and what you owe friends who paid. */
 export function Owed({ today }: { today: string }) {
+  return (
+    <>
+      <OwedList today={today} owesMe />
+      <OwedList today={today} owesMe={false} />
+    </>
+  );
+}
+
+function OwedList({ today, owesMe }: { today: string; owesMe: boolean }) {
   const theme = useTheme();
   const ious = useStore((s) => s.ious);
   const settleIou = useStore((s) => s.settleIou);
 
-  const open = ious.filter((iou) => !iou.settled);
+  const open = ious.filter((iou) => !iou.settled && iou.owesMe === owesMe);
   if (open.length === 0) return null;
   const total = open.reduce((sum, iou) => sum + iou.amount, 0);
 
   return (
     <View style={styles.section}>
       <View style={styles.row}>
-        <Text variant="heading" style={{ flex: 1 }}>Friends owe you</Text>
-        <Text variant="heading" tabular color="good">{formatINR(total)}</Text>
+        <Text variant="heading" style={{ flex: 1 }}>{owesMe ? 'Friends owe you' : 'You owe'}</Text>
+        <Text variant="heading" tabular color={owesMe ? 'good' : 'bad'}>{formatINR(total)}</Text>
       </View>
       <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.line, paddingVertical: space.sm }]}>
         {open.map((iou, index) => (
@@ -86,10 +95,15 @@ export function Owed({ today }: { today: string }) {
             </View>
             <Text variant="bodyStrong" tabular>{formatINR(iou.amount)}</Text>
             <Button
-              label="Paid back"
+              label={owesMe ? 'Paid back' : 'I paid'}
               kind="quiet"
               style={styles.settle}
-              onPress={() => void attempt(() => settleIou(iou.id), `${iou.name} paid you back ${formatINR(iou.amount)}`)}
+              onPress={() =>
+                void attempt(
+                  () => settleIou(iou.id),
+                  owesMe ? `${iou.name} paid you back ${formatINR(iou.amount)}` : `You paid ${iou.name} ${formatINR(iou.amount)}`,
+                )
+              }
             />
           </View>
         ))}

@@ -4,6 +4,7 @@ import { addDays, addMonthsClamped, diffDays, isDayKey, monthEnd, relativeDay, s
 import { categoryLimits } from './budgets';
 import { buildGuessRound, buildRound, roundNice } from './game';
 import {
+  keptOfIncome,
   categoryBreakdown,
   checkedInDays,
   dailySeries,
@@ -26,7 +27,7 @@ import { NOTES, noteForDay } from './notes';
 import { monthRecap } from './recap';
 import { planReminders } from './reminders';
 import { findRepeats, repeatKey } from './repeats';
-import { listNames, parseFriends, splitShares } from './split';
+import { listNames, parseFriends, parseRupees, splitShares } from './split';
 import type { Tx } from './types';
 
 let nextId = 1;
@@ -433,7 +434,7 @@ describe('backup', () => {
     txs: [{ id: 9, amount: 450_50, categoryId: 1, note: 'Lunch, "special"', day: '2026-12-30', createdAt: 5, billId: 3, prevDue: '2026-12-05' }],
     goals: [{ id: 2, name: 'Trip', target: 50_000_00, icon: 'plane' }],
     goalEntries: [{ id: 4, goalId: 2, amount: -500_00, day: '2026-12-01' }],
-    ious: [{ id: 6, name: 'Asha', amount: 150_00, note: 'Dinner', day: '2026-12-20', settled: false }],
+    ious: [{ id: 6, name: 'Asha', amount: 150_00, note: 'Dinner', day: '2026-12-20', settled: false, owesMe: true }],
     noSpendDays: ['2026-12-29'],
     settings: { budget: '3000000', theme: 'dark' },
   };
@@ -662,5 +663,44 @@ describe('splitting a bill', () => {
       txs: [], bills: [], goals: [], goalEntries: [], noSpendDays: [], settings: {},
     } });
     expect(parseBackup(old).ious).toEqual([]);
+  });
+});
+
+describe('unequal splits and income', () => {
+  test('with your own share given, friends divide the rest and the parts still add up', () => {
+    expect(splitShares(1_000_00, 2, 400_00)).toEqual({ each: 300_00, mine: 400_00 });
+    const odd = splitShares(1_000_00, 3, 0);
+    expect(odd.each * 3 + odd.mine).toBe(1_000_00);
+    expect(odd.each).toBe(333_33);
+  });
+
+  test('your share cannot be the whole bill or more', () => {
+    expect(() => splitShares(500_00, 2, 500_00)).toThrow('less than the whole bill');
+    expect(() => splitShares(500_00, 2, -1)).toThrow('less than the whole bill');
+  });
+
+  test('typed rupee amounts become paise, and anything else is refused', () => {
+    expect(parseRupees('150')).toBe(150_00);
+    expect(parseRupees(' 150.5 ')).toBe(150_50);
+    expect(parseRupees('0.07')).toBe(7);
+    expect(parseRupees('1,500')).toBeNull();
+    expect(parseRupees('12.345')).toBeNull();
+    expect(parseRupees('-5')).toBeNull();
+    expect(parseRupees('')).toBeNull();
+  });
+
+  test('kept of income is what is left after spending, and can be negative', () => {
+    expect(keptOfIncome(50_000_00, 30_000_00)).toEqual({ kept: 20_000_00, rate: 0.4 });
+    expect(keptOfIncome(50_000_00, 60_000_00)?.kept).toBe(-10_000_00);
+    expect(keptOfIncome(0, 30_000_00)).toBeNull();
+  });
+
+  test('a split saved before "who owes whom" existed restores as owed to you', () => {
+    const old = JSON.stringify({ app: 'pennary', version: 1, data: {
+      categories: [{ id: 1, name: 'Food', icon: 'food', color: '#D9482B', archived: false }],
+      txs: [], bills: [], goals: [], goalEntries: [], noSpendDays: [], settings: {},
+      ious: [{ id: 1, name: 'Asha', amount: 100_00, note: '', day: '2026-12-01', settled: false }],
+    } });
+    expect(parseBackup(old).ious[0]?.owesMe).toBe(true);
   });
 });

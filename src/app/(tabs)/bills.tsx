@@ -112,6 +112,7 @@ function BillStub({ bill, today }: { bill: Bill; today: string }) {
   const categories = useStore((s) => s.categories);
   const payBill = useStore((s) => s.payBill);
   const deleteBill = useStore((s) => s.deleteBill);
+  const openSheet = useUi((s) => s.openSheet);
   const [armed, setArmed] = useState(false);
 
   const category = categoryOf(categories, bill.categoryId);
@@ -120,14 +121,19 @@ function BillStub({ bill, today }: { bill: Bill; today: string }) {
 
   return (
     <View style={[styles.stub, { backgroundColor: theme.surface, borderColor: urgent ? theme.bad : theme.line }]}>
-      <View style={styles.stubTop}>
+      <Pressy
+        label={`${bill.name}, ${formatINR(bill.amount)}, ${cycleLabel(bill.every, bill.unit)}. Edit`}
+        sink={0.98}
+        onPress={() => openSheet({ kind: 'bill', bill })}
+        style={styles.stubTop}
+      >
         <Tile icon={category.icon} color={category.color} />
         <View style={{ flex: 1 }}>
           <Text variant="bodyStrong" numberOfLines={1}>{bill.name}</Text>
-          <Text variant="caption" color="inkSoft">{cycleLabel(bill.every, bill.unit)}</Text>
+          <Text variant="caption" color="inkSoft">{cycleLabel(bill.every, bill.unit)} · tap to edit</Text>
         </View>
         <Text variant="title" tabular>{formatINR(bill.amount)}</Text>
-      </View>
+      </Pressy>
       <Perforation color={theme.line} />
       <View style={styles.stubBottom}>
         <View style={{ flex: 1 }}>

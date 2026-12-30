@@ -62,6 +62,15 @@ export function safeToSpend(
   };
 }
 
+export type Kept = { kept: number; rate: number };
+
+/** What is left of the month's income after spending, and that as a share of income. Null without an income. */
+export function keptOfIncome(income: number, spent: number): Kept | null {
+  if (income <= 0) return null;
+  const kept = income - spent;
+  return { kept, rate: kept / income };
+}
+
 export type CategoryShare = { categoryId: number; total: number; share: number };
 
 export function categoryBreakdown(txs: readonly Tx[], month: string): CategoryShare[] {

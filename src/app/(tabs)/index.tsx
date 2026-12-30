@@ -131,9 +131,9 @@ export default function Today() {
         <View style={styles.sectionHead}>
           <Text variant="heading">Today</Text>
           {txs.length > 0 ? (
-            <Pressy label="All expenses" onPress={() => router.push('/history')} style={styles.link}>
-              <Text variant="label" color="inkSoft">All expenses</Text>
-              <Icon name="forward" color={theme.inkSoft} size={14} />
+            <Pressy label="All expenses" onPress={() => router.push('/history')} style={[styles.link, { backgroundColor: theme.sunken }]}>
+              <Icon name="list" color={theme.ink} size={18} />
+              <Text variant="label">All expenses</Text>
             </Pressy>
           ) : null}
         </View>
@@ -300,7 +300,8 @@ const styles = StyleSheet.create({
   bubble: { flex: 1, padding: space.lg, borderRadius: radius.card, borderBottomLeftRadius: 4, borderWidth: 1 },
   section: { marginTop: space.xxl, gap: space.md },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  link: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingLeft: space.md },
+  // A filled pill, so the way into the full history is seen at a glance.
+  link: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: space.md, borderRadius: radius.control },
   bleed: { marginHorizontal: -space.xl },
   strip: { paddingHorizontal: space.xl, gap: space.md },
   billCard: { width: 148, padding: space.lg, borderRadius: radius.card, borderWidth: 1.5, gap: 4 },

@@ -58,6 +58,8 @@ export type Iou = {
   note: string;
   day: string;
   settled: boolean;
+  /** True when the friend owes you; false when a friend paid and you owe them. */
+  owesMe: boolean;
 };
 
 export type ThemePref = 'system' | 'light' | 'dark';

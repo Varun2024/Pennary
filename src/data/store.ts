@@ -15,6 +15,8 @@ const NOTE_MAX = 80;
 
 export type Settings = {
   budget: number;
+  /** Monthly income in paise, for the "kept" figure on Insights. 0 when not given. */
+  income: number;
   theme: ThemePref;
   gameBest: number;
   gameLastDay: string;
@@ -55,7 +57,12 @@ type State = {
   load: () => Promise<void>;
   addTx: (input: TxInput) => Promise<void>;
   /** Logs your share of a bill you paid and records what each friend owes. `input.amount` is the whole bill. Returns your share. */
-  addSplitTx: (input: TxInput, friends: readonly string[]) => Promise<number>;
+  addSplitTx: (input: TxInput, friends: readonly string[], myShare?: number) => Promise<number>;
+  /** A friend paid: logs `input.amount` as your share and records that you owe them that much. */
+  addOwedTx: (input: TxInput, payer: string) => Promise<void>;
+  updateBill: (id: number, input: BillInput) => Promise<void>;
+  updateCategory: (id: number, name: string, icon: string, color: string) => Promise<void>;
+  updateGoal: (id: number, name: string, target: number, icon: string) => Promise<void>;
   settleIou: (id: number) => Promise<void>;
   dismissRepeat: (name: string, amount: number) => Promise<void>;
   recordGuess: (score: number) => Promise<void>;
@@ -73,6 +80,7 @@ type State = {
   addGoalEntry: (goalId: number, amount: number) => Promise<void>;
   markNoSpend: (day: string) => Promise<void>;
   setBudget: (paise: number) => Promise<void>;
+  setIncome: (paise: number) => Promise<void>;
   setTheme: (theme: ThemePref) => Promise<void>;
   setWelcomed: () => Promise<void>;
   setReminders: (on: boolean) => Promise<void>;
@@ -87,7 +95,7 @@ type State = {
   recordGame: (score: number) => Promise<void>;
 };
 
-const DEFAULT_SETTINGS: Settings = { budget: 0, theme: 'system', gameBest: 0, gameLastDay: '', gameLastScore: 0, welcomed: false, reminders: false, lock: false, habitDay: '', guessBest: 0, dismissedRepeats: [], backupFolder: '', backupSavedAt: '' };
+const DEFAULT_SETTINGS: Settings = { budget: 0, income: 0, theme: 'system', gameBest: 0, gameLastDay: '', gameLastScore: 0, welcomed: false, reminders: false, lock: false, habitDay: '', guessBest: 0, dismissedRepeats: [], backupFolder: '', backupSavedAt: '' };
 
 /** Settings tied to this phone rather than to the diary, kept through a restore. */
 function deviceSettings(settings: Settings): Record<string, string> {
@@ -115,6 +123,7 @@ function parseSettings(raw: Record<string, string>): Settings {
   const theme = raw.theme;
   return {
     budget: int('budget'),
+    income: int('income'),
     theme: theme === 'light' || theme === 'dark' ? theme : 'system',
     gameBest: int('gameBest'),
     gameLastDay: raw.gameLastDay && isDayKey(raw.gameLastDay) ? raw.gameLastDay : '',
@@ -202,13 +211,56 @@ export const useStore = create<State>((set, get) => {
       }));
     },
 
-    addSplitTx: async (input, friends) => {
+    addOwedTx: async (input, payer) => {
+      const clean = cleanTx(input);
+      const name = cleanName(payer, 'friend');
+      const row = { ...clean, createdAt: Date.now(), billId: null, prevDue: null };
+      const note = clean.note === '' ? (get().categories.find((c) => c.id === clean.categoryId)?.name ?? '') : clean.note;
+      const owed = [{ name, amount: clean.amount, note, day: clean.day, settled: false, owesMe: false }];
+      const { txId, iouIds } = await db.insertSplitTx(row, owed);
+      set((s) => ({
+        txs: [...s.txs, { ...row, id: txId }].sort(byNewest),
+        ious: [...s.ious, { ...owed[0]!, id: iouIds[0] ?? 0 }],
+        noSpendDays: s.noSpendDays.filter((d) => d !== clean.day),
+      }));
+    },
+
+    updateBill: async (id, input) => {
+      if (!get().bills.some((b) => b.id === id)) throw new Error('That bill no longer exists.');
+      const name = cleanName(input.name, 'bill');
+      assertAmount(input.amount);
+      assertDay(input.nextDue);
+      requireCategory(input.categoryId);
+      if (!Number.isInteger(input.every) || input.every < 1 || input.every > 366) throw new Error('Pick how often this bill repeats.');
+      const next = { ...input, id, name, anchorDay: parts(input.nextDue).d };
+      await db.updateBill(next);
+      set((s) => ({ bills: s.bills.map((b) => (b.id === id ? next : b)).sort(byDue) }));
+    },
+
+    updateCategory: async (id, name, icon, color) => {
+      requireCategory(id);
+      const clean = cleanName(name, 'category');
+      const taken = get().categories.some((c) => c.id !== id && !c.archived && c.name.toLowerCase() === clean.toLowerCase());
+      if (taken) throw new Error(`You already have a category called ${clean}.`);
+      await db.updateCategory(id, clean, icon, color);
+      set((s) => ({ categories: s.categories.map((c) => (c.id === id ? { ...c, name: clean, icon, color } : c)) }));
+    },
+
+    updateGoal: async (id, name, target, icon) => {
+      if (!get().goals.some((g) => g.id === id)) throw new Error('That goal no longer exists.');
+      const clean = cleanName(name, 'goal');
+      assertAmount(target);
+      await db.updateGoal(id, clean, target, icon);
+      set((s) => ({ goals: s.goals.map((g) => (g.id === id ? { id, name: clean, target, icon } : g)) }));
+    },
+
+    addSplitTx: async (input, friends, myShare) => {
       const clean = cleanTx(input);
       if (friends.length === 0) throw new Error('Add at least one friend to split with.');
-      const shares = splitShares(clean.amount, friends.length);
+      const shares = splitShares(clean.amount, friends.length, myShare);
       const row = { ...clean, amount: shares.mine, createdAt: Date.now(), billId: null, prevDue: null };
       const note = clean.note === '' ? (get().categories.find((c) => c.id === clean.categoryId)?.name ?? '') : clean.note;
-      const owed = friends.map((name) => ({ name, amount: shares.each, note, day: clean.day, settled: false }));
+      const owed = friends.map((name) => ({ name, amount: shares.each, note, day: clean.day, settled: false, owesMe: true }));
       const { txId, iouIds } = await db.insertSplitTx(row, owed);
       set((s) => ({
         txs: [...s.txs, { ...row, id: txId }].sort(byNewest),
@@ -359,6 +411,12 @@ export const useStore = create<State>((set, get) => {
       if (paise !== 0) assertAmount(paise);
       await db.putSettings({ budget: String(paise) });
       set((s) => ({ settings: { ...s.settings, budget: paise } }));
+    },
+
+    setIncome: async (paise) => {
+      if (paise !== 0) assertAmount(paise);
+      await db.putSettings({ income: String(paise) });
+      set((s) => ({ settings: { ...s.settings, income: paise } }));
     },
 
     setTheme: async (theme) => {

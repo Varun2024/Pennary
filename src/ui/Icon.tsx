@@ -41,6 +41,16 @@ const ICONS = {
       <Rect x={5} y={3} width={2.2} height={18} rx={1.1} fill={c} />
     </>
   ),
+  list: (c) => (
+    <>
+      <Circle cx={5} cy={7} r={1.8} fill={c} opacity={DIM} />
+      <Circle cx={5} cy={12} r={1.8} fill={c} opacity={DIM} />
+      <Circle cx={5} cy={17} r={1.8} fill={c} opacity={DIM} />
+      <Rect x={9} y={5.8} width={12} height={2.4} rx={1.2} fill={c} />
+      <Rect x={9} y={10.8} width={12} height={2.4} rx={1.2} fill={c} />
+      <Rect x={9} y={15.8} width={8} height={2.4} rx={1.2} fill={c} />
+    </>
+  ),
   plus: (c) => (
     <>
       <Rect x={10.6} y={4} width={2.8} height={16} rx={1.4} fill={c} />

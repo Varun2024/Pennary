@@ -35,15 +35,33 @@ Trigger to advance: backup and restore proven on a second install.
 - [ ] Home-screen widget for quick add and safe-to-spend
 - [x] Subscription detection from repeating amounts (built 2026-12-31, needs no special build)
 
-Needs Android Studio or cloud builds, and a Play Store SMS permission declaration if published. Trigger to advance: auto-capture suggests the right amount and merchant on the owner's own bank messages.
+Needs Android Studio or cloud builds. The owner is not publishing on the Play Store yet, so the app ships as a directly installed APK and no Play SMS declaration is needed for now. Trigger to advance: auto-capture suggests the right amount and merchant on the owner's own bank messages.
 
 ## Phase 4: reasons to come back
 
 - [x] Monthly recap story (built 2026-12-31)
 - [x] Split with friends, equal shares (built 2026-12-31)
 - [x] Second minigame, Near enough (built 2026-12-31)
-- [ ] Unequal splits, and splitting when a friend paid
+- [x] Unequal splits, and splitting when a friend paid (built 2026-12-31)
+- [x] Edit bills, categories and goals; optional income; drag-to-close sheets (built 2026-12-31)
 - [ ] Drag-to-dismiss sheets, shared-element transitions
+
+## Phase 5: launch website (requested by the owner, 2026-12-31)
+
+- [ ] A launch site that shows what Pennary does, in the manner of a full product (SaaS-style) site
+- [ ] Research first: look at stickitupx.com (owner's reference, for inspiration only, not to copy) and search for launch sites of similar expense apps
+- [ ] Use Pennary's own identity: cream, ink, lime, Penn, the perforation; real screenshots of the app, no invented numbers, reviews or user counts
+- [ ] Needs before it can be finished: a download link (so a built APK or Play listing) and a privacy policy page
+- [ ] Deploy on Cloudflare (Pages) if possible; needs the owner's Cloudflare login
+
+## Phase 6: let an AI agent use Pennary (requested by the owner, 2026-12-31)
+
+Open decision first: which agent, and where it runs (on the phone, or on a computer or in the cloud). The data lives only on the phone, so the agent needs a path to it.
+
+- [ ] Step 1, on the phone: deep links such as `pennary://add?amount=450&category=Food&note=Lunch` that open the add sheet pre-filled for the person to confirm. Works with any assistant or automation app. No server.
+- [ ] Step 2, read-only MCP server on a computer: reads the automatic backup file and answers questions (spend by month and category, bills due, safe to spend). Reuses `src/lib` as is. No server, no writes.
+- [ ] Step 3, full MCP with writes: needs the data reachable off the phone, so a small sync service with sign-in. This ends the "no account, no server" promise and needs a security review, so it is the owner's call.
+- [ ] Rules for any write access: adding is allowed; deleting, erasing and restoring always need the person to confirm in the app.
 
 ## Skipped forever (unless the owner says otherwise)
 
