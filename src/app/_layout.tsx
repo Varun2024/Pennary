@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useStore } from '@/data/store';
 import { Intro } from '@/features/Intro';
+import { syncReminders } from '@/features/reminders';
 import { SheetHost } from '@/features/sheets';
 import { Welcome } from '@/features/Welcome';
 import { space } from '@/theme/tokens';
@@ -26,6 +27,9 @@ export default function RootLayout() {
   const sheetOpen = useUi((s) => s.sheet !== null);
   // First run only: nothing logged, no budget, and the welcome not yet seen.
   const showWelcome = useStore((s) => !s.settings.welcomed && s.txs.length === 0 && s.settings.budget === 0);
+  const bills = useStore((s) => s.bills);
+  const remindersOn = useStore((s) => s.settings.reminders);
+  const notify = useUi((s) => s.notify);
   const [introDone, setIntroDone] = useState(false);
   const endIntro = useCallback(() => setIntroDone(true), []);
   const [fontsLoaded, fontError] = useFonts({
@@ -39,6 +43,12 @@ export default function RootLayout() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Reminders are rebuilt whenever the bills or the switch change, and on every launch.
+  useEffect(() => {
+    if (status !== 'ready') return;
+    syncReminders(bills, remindersOn).catch(() => notify('Bill reminders could not be updated.', 'bad'));
+  }, [status, bills, remindersOn, notify]);
 
   // A font that fails to load must not lock anyone out of their data: system type is the fallback.
   const fontsSettled = fontsLoaded || fontError !== null;

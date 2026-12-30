@@ -22,7 +22,8 @@ Trigger to advance: owner has logged real expenses for a week and lists what ann
 
 - [x] Export to CSV and a JSON backup with restore (built 2026-12-31)
 - [ ] Prove backup and restore on the phone: save a backup, clear the app, restore it
-- [ ] Bill reminders with local notifications
+- [x] Bill reminders with local notifications (built 2026-12-31)
+- [ ] See a reminder arrive on the phone
 - [ ] App lock with fingerprint or PIN
 - [ ] Per-category budgets
 

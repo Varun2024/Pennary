@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useStore } from '@/data/store';
+import { turnOnReminders } from '@/features/reminders';
 import { categoryOf } from '@/features/TxRow';
 import { billStatus, cycleLabel, dueCountBy, reservedBy, statusLabel } from '@/lib/bills';
 import { addDays, monthEnd, monthOf, parts, shortDate, weekdayOf } from '@/lib/dates';
@@ -23,6 +24,7 @@ export default function Bills() {
   const today = useToday();
   const openSheet = useUi((s) => s.openSheet);
   const bills = useStore((s) => s.bills);
+  const remindersOn = useStore((s) => s.settings.reminders);
 
   const end = monthEnd(monthOf(today));
   const dueThisMonth = bills.filter((bill) => dueCountBy(bill, today, end) > 0);
@@ -58,6 +60,15 @@ export default function Bills() {
           </Text>
 
           <DueStrip bills={bills} today={today} />
+
+          {remindersOn ? null : (
+            <Button
+              label="Remind me before bills are due"
+              kind="quiet"
+              style={{ marginTop: space.lg }}
+              onPress={() => void attempt(turnOnReminders, 'Reminders are on')}
+            />
+          )}
 
           <View style={{ gap: space.md, marginTop: space.xl }}>
             {bills.map((bill) => <BillStub key={bill.id} bill={bill} today={today} />)}

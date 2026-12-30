@@ -22,6 +22,7 @@ import {
   type KeypadKey,
 } from './money';
 import { NOTES, noteForDay } from './notes';
+import { planReminders } from './reminders';
 import type { Tx } from './types';
 
 let nextId = 1;
@@ -487,5 +488,28 @@ describe('backup', () => {
     expect(lines[1]).toBe('2026-12-30,450.50,Food,"Lunch, ""special""",Yes');
     expect(lines[2]).toContain(`"'=HYPERLINK(""http://x"")"`);
     expect(lines[2]?.endsWith(',No')).toBe(true);
+  });
+});
+
+describe('bill reminders', () => {
+  const wifi = { id: 1, name: 'Wifi', amount: 799_00, nextDue: '2026-12-10' };
+
+  test('plans one reminder the day before and one on the due day', () => {
+    const plan = planReminders([wifi], '2026-12-01', 12);
+    expect(plan.map((r) => [r.key, r.day])).toEqual([['1:before', '2026-12-09'], ['1:due', '2026-12-10']]);
+    expect(plan[0]?.title).toBe('Wifi is due tomorrow');
+    expect(plan[1]?.body).toContain('₹799');
+  });
+
+  test('a reminder for today is kept before nine and dropped from nine onward', () => {
+    expect(planReminders([wifi], '2026-12-09', 8).map((r) => r.key)).toEqual(['1:before', '1:due']);
+    expect(planReminders([wifi], '2026-12-09', 9).map((r) => r.key)).toEqual(['1:due']);
+    expect(planReminders([wifi], '2026-12-10', 9)).toEqual([]);
+  });
+
+  test('overdue bills get no reminder, and several bills come out in date order', () => {
+    const late = { id: 2, name: 'Gym', amount: 1_200_00, nextDue: '2026-11-20' };
+    const soon = { id: 3, name: 'Rent', amount: 15_000_00, nextDue: '2026-12-05' };
+    expect(planReminders([wifi, late, soon], '2026-12-01', 12).map((r) => r.key)).toEqual(['3:before', '3:due', '1:before', '1:due']);
   });
 });

@@ -19,6 +19,8 @@ export type Settings = {
   gameLastScore: number;
   /** The first-run welcome has been seen or skipped. */
   welcomed: boolean;
+  /** Bill reminders are switched on. Off until the person grants notification permission. */
+  reminders: boolean;
 };
 
 type Status = 'loading' | 'ready' | 'error';
@@ -52,12 +54,13 @@ type State = {
   setBudget: (paise: number) => Promise<void>;
   setTheme: (theme: ThemePref) => Promise<void>;
   setWelcomed: () => Promise<void>;
+  setReminders: (on: boolean) => Promise<void>;
   /** Replaces all data with a backup file's contents. Throws, changing nothing, if the file is not valid. */
   restore: (backupText: string) => Promise<void>;
   recordGame: (score: number) => Promise<void>;
 };
 
-const DEFAULT_SETTINGS: Settings = { budget: 0, theme: 'system', gameBest: 0, gameLastDay: '', gameLastScore: 0, welcomed: false };
+const DEFAULT_SETTINGS: Settings = { budget: 0, theme: 'system', gameBest: 0, gameLastDay: '', gameLastScore: 0, welcomed: false, reminders: false };
 
 function parseSettings(raw: Record<string, string>): Settings {
   const int = (key: string) => {
@@ -72,6 +75,7 @@ function parseSettings(raw: Record<string, string>): Settings {
     gameLastDay: raw.gameLastDay && isDayKey(raw.gameLastDay) ? raw.gameLastDay : '',
     gameLastScore: int('gameLastScore'),
     welcomed: raw.welcomed === '1',
+    reminders: raw.reminders === '1',
   };
 }
 
@@ -273,6 +277,11 @@ export const useStore = create<State>((set, get) => {
     setWelcomed: async () => {
       await db.putSettings({ welcomed: '1' });
       set((s) => ({ settings: { ...s.settings, welcomed: true } }));
+    },
+
+    setReminders: async (on) => {
+      await db.putSettings({ reminders: on ? '1' : '0' });
+      set((s) => ({ settings: { ...s.settings, reminders: on } }));
     },
 
     restore: async (backupText) => {

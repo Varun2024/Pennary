@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { useStore } from '@/data/store';
 import { exportBackup, exportCsv, pickBackupText } from '@/features/backupFiles';
+import { turnOffReminders, turnOnReminders } from '@/features/reminders';
 import { formatINR } from '@/lib/money';
 import type { ThemePref } from '@/lib/types';
 import { radius, space } from '@/theme/tokens';
@@ -76,6 +77,17 @@ export default function Settings() {
               onPress={() => void attempt(() => setTheme(option.value))}
             />
           ))}
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text variant="heading">Bill reminders</Text>
+        <Text variant="caption" color="inkSoft">
+          A notification at 9 in the morning the day before each bill is due, and again on the day.
+        </Text>
+        <View style={styles.wrap}>
+          <Chip label="On" selected={settings.reminders} onPress={() => void attempt(turnOnReminders)} />
+          <Chip label="Off" selected={!settings.reminders} onPress={() => void attempt(turnOffReminders)} />
         </View>
       </View>
 

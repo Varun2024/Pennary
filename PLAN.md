@@ -61,4 +61,5 @@ src/lib        pure logic + lib.test.ts
 - Fixed the three known review gaps: deleting the latest payment of a bill makes it due again (schema v2 adds `transactions.prev_due`); a day-based bill that falls twice before month end is held back twice; Insights follows the calendar across a month change.
 - Backup and export: JSON backup through the share sheet, CSV export of expenses, restore from a backup file with strict validation and an all-or-nothing replace. 61 tests.
 - Not verified on a phone: sharing a file, picking a file, and a full restore. Browser checks covered the database upgrade, the payment undo and the Settings controls.
-- Still to check on the phone: fonts, safe areas, haptics, back button.
+- Bill reminders: local notifications at 9:00 the day before and on the due day, rebuilt whenever bills change and on launch. Off until switched on in Settings or Bills, which asks for permission. 64 tests cover the planning; the notifications themselves have not been seen on a phone.
+- Still to check on the phone: fonts, safe areas, haptics, back button, backup and restore, a reminder arriving.

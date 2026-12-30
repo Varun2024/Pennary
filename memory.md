@@ -20,7 +20,7 @@ All of MVP in `PLAN.md`. Routes in `src/app`, design system in `src/ui`, forms i
 
 ## Not built
 
-Everything unchecked in `phases.md`. Notably: no reminders, no SMS capture. Backup, export and restore exist but are untested on a phone.
+Everything unchecked in `phases.md`. Notably: no SMS capture, no app lock, no per-category budgets. Backup, export, restore and bill reminders exist but are untested on a phone.
 
 ## Gotchas
 
