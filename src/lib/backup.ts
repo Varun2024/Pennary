@@ -1,12 +1,12 @@
 import { isDayKey } from './dates';
 import { isValidAmount } from './money';
-import type { Bill, Category, Goal, GoalEntry, Tx } from './types';
+import type { Bill, Category, Goal, GoalEntry, Iou, Tx } from './types';
 
 export const BACKUP_VERSION = 1;
 export const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
 const MAX_ROWS = 200_000;
 const MAX_TEXT = 80;
-const SETTING_KEYS = ['budget', 'theme', 'gameBest', 'gameLastDay', 'gameLastScore', 'welcomed', 'reminders'] as const;
+const SETTING_KEYS = ['budget', 'theme', 'gameBest', 'gameLastDay', 'gameLastScore', 'welcomed', 'reminders', 'habitDay', 'guessBest', 'dismissedRepeats'] as const;
 
 export type BackupData = {
   categories: Category[];
@@ -14,6 +14,7 @@ export type BackupData = {
   bills: Bill[];
   goals: Goal[];
   goalEntries: GoalEntry[];
+  ious: Iou[];
   noSpendDays: string[];
   settings: Record<string, string>;
 };
@@ -119,6 +120,14 @@ export function parseBackup(text: string): BackupData {
   });
   uniqueIds(goalEntries, 'goalEntries');
 
+  // Backups made before splitting existed have no "ious".
+  const ious = (data.ious === undefined ? [] : rows(data, 'ious')).map((r): Iou => {
+    const ok = isId(r.id) && isText(r.name, 24) && r.name !== '' && isMoney(r.amount) && isText(r.note) && isDay(r.day) && typeof r.settled === 'boolean';
+    if (!ok) fail('a split is damaged');
+    return { id: r.id as number, name: r.name as string, amount: r.amount as number, note: r.note as string, day: r.day as string, settled: r.settled as boolean };
+  });
+  uniqueIds(ious, 'ious');
+
   const noSpend = data.noSpendDays;
   if (!Array.isArray(noSpend) || noSpend.length > MAX_ROWS || !noSpend.every(isDay)) return fail('the no-spend days are damaged');
 
@@ -127,11 +136,11 @@ export function parseBackup(text: string): BackupData {
   for (const key of SETTING_KEYS) {
     const value = data.settings[key];
     if (value === undefined) continue;
-    if (!isText(value, 32)) return fail('the settings are damaged');
+    if (!isText(value, key === 'dismissedRepeats' ? 8_000 : 32)) return fail('the settings are damaged');
     settings[key] = value;
   }
 
-  return { categories, txs, bills, goals, goalEntries, noSpendDays: [...new Set(noSpend)], settings };
+  return { categories, txs, bills, goals, goalEntries, ious, noSpendDays: [...new Set(noSpend)], settings };
 }
 
 /** Spreadsheets run cells that start with these as formulas, so such text is defused with a quote. */

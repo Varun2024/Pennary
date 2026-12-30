@@ -8,9 +8,11 @@ import { View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useStore } from '@/data/store';
+import { startAutoBackup } from '@/features/autoBackup';
 import { Intro } from '@/features/Intro';
 import { LockGate } from '@/features/lock';
 import { syncReminders } from '@/features/reminders';
+import { SavedHost } from '@/features/Saved';
 import { SheetHost } from '@/features/sheets';
 import { Welcome } from '@/features/Welcome';
 import { space } from '@/theme/tokens';
@@ -53,6 +55,8 @@ export default function RootLayout() {
     syncReminders(bills, remindersOn).catch(() => notify('Bill reminders could not be updated.', 'bad'));
   }, [status, bills, remindersOn, notify]);
 
+  useEffect(() => startAutoBackup(), []);
+
   // A font that fails to load must not lock anyone out of their data: system type is the fallback.
   const fontsSettled = fontsLoaded || fontError !== null;
 
@@ -78,6 +82,7 @@ export default function RootLayout() {
         {showWelcome ? <Welcome /> : null}
         <NoticeHost />
         <SheetHost />
+        <SavedHost />
         {lockOn ? <LockGate /> : null}
       </>
     );

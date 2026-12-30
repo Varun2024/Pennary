@@ -12,12 +12,18 @@ export type SheetState =
   | { kind: 'category' }
   | { kind: 'categoryBudget'; categoryId: number };
 
+/** What the save confirmation repeats back: the thing just recorded. */
+export type SavedSlip = { id: number; heading: string; title: string; caption: string; amount: number; icon: string; color: string };
+
 type Notice = { id: number; text: string; tone: 'info' | 'bad' };
 
 type UiState = {
   sheet: SheetState | null;
   notice: Notice | null;
   /** The app lock is covering the screen. */
+  saved: SavedSlip | null;
+  celebrate: (slip: Omit<SavedSlip, 'id'>) => void;
+  clearSaved: (id: number) => void;
   locked: boolean;
   setLocked: (locked: boolean) => void;
   openSheet: (sheet: SheetState) => void;
@@ -31,6 +37,9 @@ let noticeId = 0;
 export const useUi = create<UiState>((set) => ({
   sheet: null,
   notice: null,
+  saved: null,
+  celebrate: (slip) => set({ saved: { ...slip, id: ++noticeId } }),
+  clearSaved: (id) => set((s) => (s.saved?.id === id ? { saved: null } : s)),
   locked: false,
   setLocked: (locked) => set({ locked }),
   openSheet: (sheet) => set({ sheet }),

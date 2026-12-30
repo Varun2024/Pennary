@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { useStore } from '@/data/store';
 import { turnOnReminders } from '@/features/reminders';
+import { Owed, Suggestions } from '@/features/billExtras';
 import { categoryOf } from '@/features/TxRow';
 import { billStatus, cycleLabel, dueCountBy, reservedBy, statusLabel } from '@/lib/bills';
 import { addDays, monthEnd, monthOf, parts, shortDate, weekdayOf } from '@/lib/dates';
@@ -75,6 +76,8 @@ export default function Bills() {
           </View>
         </>
       )}
+      <Suggestions today={today} />
+      <Owed today={today} />
     </Screen>
   );
 }

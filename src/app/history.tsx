@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { SectionList, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,7 +10,7 @@ import { formatINR } from '@/lib/money';
 import type { Tx } from '@/lib/types';
 import { space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
-import { Empty, ScreenHeader } from '@/ui/kit';
+import { Empty, Field, ScreenHeader } from '@/ui/kit';
 import { useToday } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
 
@@ -23,9 +23,15 @@ export default function History() {
   const txs = useStore((s) => s.txs);
   const categories = useStore((s) => s.categories);
 
+  const [query, setQuery] = useState('');
+
   const sections = useMemo(() => {
     const out: DaySection[] = [];
+    const needle = query.trim().toLowerCase();
+    const names = new Map(categories.map((c) => [c.id, c.name.toLowerCase()]));
     for (const tx of txs) {
+      // Search matches the note or the category name.
+      if (needle !== '' && !tx.note.toLowerCase().includes(needle) && !(names.get(tx.categoryId) ?? '').includes(needle)) continue;
       const last = out[out.length - 1];
       if (last && last.day === tx.day) {
         last.data.push(tx);
@@ -35,7 +41,7 @@ export default function History() {
       }
     }
     return out;
-  }, [txs]);
+  }, [txs, categories, query]);
 
   return (
     <SectionList
@@ -52,9 +58,26 @@ export default function History() {
       keyExtractor={(tx) => String(tx.id)}
       stickySectionHeadersEnabled={false}
       showsVerticalScrollIndicator={false}
-      ListHeaderComponent={<ScreenHeader title="All expenses" onBack={() => router.back()} />}
+      keyboardShouldPersistTaps="handled"
+      ListHeaderComponent={
+        <View style={{ gap: space.sm }}>
+          <ScreenHeader title="All expenses" onBack={() => router.back()} />
+          {txs.length > 0 ? (
+            <>
+              <Field label="Search by note or category" value={query} onChangeText={setQuery} placeholder="Chai, Transport" maxLength={40} autoCorrect={false} />
+              <Text variant="caption" color="inkSoft">Tap an expense to change or delete it.</Text>
+            </>
+          ) : null}
+        </View>
+      }
       ListEmptyComponent={
-        <Empty icon="receipt" mascot="sleepy" title="No expenses yet" body="Go back and tap the lime button to log your first one." />
+        txs.length === 0 ? (
+          <Empty icon="receipt" mascot="sleepy" title="No expenses yet" body="Go back and tap the lime button to log your first one." />
+        ) : (
+          <View style={{ marginTop: space.lg }}>
+            <Empty icon="receipt" mascot="calm" title="Nothing matches that search" body="Try a shorter word, or a category name such as Food." />
+          </View>
+        )
       }
       renderSectionHeader={({ section }) => (
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: space.lg, marginBottom: space.xs }}>

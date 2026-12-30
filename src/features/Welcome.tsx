@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useStore } from '@/data/store';
+import { restoreFromPickedFile } from '@/features/backupFiles';
 import { MASCOT_NAME } from '@/lib/mascot';
 import { radius, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
@@ -64,6 +65,14 @@ export function Welcome() {
       <View style={styles.actions}>
         <Button label="Set my monthly budget" onPress={() => void finish(true)} />
         <Button label="Look around first" kind="quiet" onPress={() => void finish(false)} />
+        <Button
+          label="I have a backup file to restore"
+          kind="quiet"
+          style={{ minHeight: 44 }}
+          onPress={() => void attempt(async () => {
+            if (await restoreFromPickedFile()) useUi.getState().notify('Backup restored');
+          })}
+        />
       </View>
     </View>
   );

@@ -33,15 +33,16 @@ Trigger to advance: backup and restore proven on a second install.
 
 - [ ] SMS/UPI auto-capture: parse bank messages into suggested expenses the user confirms
 - [ ] Home-screen widget for quick add and safe-to-spend
-- [ ] Subscription detection from repeating amounts
+- [x] Subscription detection from repeating amounts (built 2026-12-31, needs no special build)
 
 Needs Android Studio or cloud builds, and a Play Store SMS permission declaration if published. Trigger to advance: auto-capture suggests the right amount and merchant on the owner's own bank messages.
 
 ## Phase 4: reasons to come back
 
-- [ ] Monthly recap story
-- [ ] Split with friends
-- [ ] More minigames
+- [x] Monthly recap story (built 2026-12-31)
+- [x] Split with friends, equal shares (built 2026-12-31)
+- [x] Second minigame, Near enough (built 2026-12-31)
+- [ ] Unequal splits, and splitting when a friend paid
 - [ ] Drag-to-dismiss sheets, shared-element transitions
 
 ## Skipped forever (unless the owner says otherwise)

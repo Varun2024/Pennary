@@ -2,7 +2,7 @@ import { parseBackup, toBackup, toCsv, type BackupData } from './backup';
 import { billStatus, dueCountBy, dueToRestore, nextDueAfterPay, reservedBy, statusLabel } from './bills';
 import { addDays, addMonthsClamped, diffDays, isDayKey, monthEnd, relativeDay, shiftMonth } from './dates';
 import { categoryLimits } from './budgets';
-import { buildRound } from './game';
+import { buildGuessRound, buildRound, roundNice } from './game';
 import {
   categoryBreakdown,
   checkedInDays,
@@ -23,7 +23,10 @@ import {
   type KeypadKey,
 } from './money';
 import { NOTES, noteForDay } from './notes';
+import { monthRecap } from './recap';
 import { planReminders } from './reminders';
+import { findRepeats, repeatKey } from './repeats';
+import { listNames, parseFriends, splitShares } from './split';
 import type { Tx } from './types';
 
 let nextId = 1;
@@ -430,6 +433,7 @@ describe('backup', () => {
     txs: [{ id: 9, amount: 450_50, categoryId: 1, note: 'Lunch, "special"', day: '2026-12-30', createdAt: 5, billId: 3, prevDue: '2026-12-05' }],
     goals: [{ id: 2, name: 'Trip', target: 50_000_00, icon: 'plane' }],
     goalEntries: [{ id: 4, goalId: 2, amount: -500_00, day: '2026-12-01' }],
+    ious: [{ id: 6, name: 'Asha', amount: 150_00, note: 'Dinner', day: '2026-12-20', settled: false }],
     noSpendDays: ['2026-12-29'],
     settings: { budget: '3000000', theme: 'dark' },
   };
@@ -556,5 +560,107 @@ describe('category limits', () => {
       txs: [], bills: [], goals: [], goalEntries: [], noSpendDays: [], settings: {},
     } });
     expect(parseBackup(old).categories[0]?.budget).toBe(0);
+  });
+});
+
+describe('regular payments', () => {
+  const sub = (day: string, note = 'Netflix', rupees = 199): Tx => ({ ...tx(day, rupees, 8), note });
+  const none = new Set<string>();
+
+  test('suggests a note and amount seen in two recent months, due a month after the last one', () => {
+    const found = findRepeats([sub('2026-11-12'), sub('2026-12-12')], [], none, '2026-12-20');
+    expect(found).toEqual([{ key: 'netflix|19900', name: 'Netflix', amount: 199_00, categoryId: 8, months: 2, nextDue: '2027-01-12' }]);
+  });
+
+  test('ignores one-offs, changed amounts, blank notes and patterns that stopped', () => {
+    expect(findRepeats([sub('2026-12-12')], [], none, '2026-12-20')).toEqual([]);
+    expect(findRepeats([sub('2026-11-12'), sub('2026-12-12', 'Netflix', 249)], [], none, '2026-12-20')).toEqual([]);
+    expect(findRepeats([sub('2026-11-12', ''), sub('2026-12-12', '')], [], none, '2026-12-20')).toEqual([]);
+    expect(findRepeats([sub('2026-09-12'), sub('2026-10-12')], [], none, '2026-12-20')).toEqual([]);
+  });
+
+  test('leaves out bills already tracked, payments of bills, and dismissed patterns', () => {
+    const txs = [sub('2026-11-12'), sub('2026-12-12')];
+    expect(findRepeats(txs, [{ name: 'netflix' }], none, '2026-12-20')).toEqual([]);
+    expect(findRepeats(txs.map((t) => ({ ...t, billId: 3 })), [], none, '2026-12-20')).toEqual([]);
+    expect(findRepeats(txs, [], new Set([repeatKey('Netflix', 199_00)]), '2026-12-20')).toEqual([]);
+  });
+
+  test('the suggested due date is never in the past', () => {
+    const found = findRepeats([sub('2026-10-05'), sub('2026-11-05')], [], none, '2026-12-20');
+    expect(found[0]?.nextDue).toBe('2027-01-05');
+  });
+});
+
+describe('month recap', () => {
+  const cats = [{ id: 1, name: 'Food' }, { id: 2, name: 'Fun' }];
+
+  test('gathers the month’s facts', () => {
+    const txs = [tx('2026-11-03', 300, 1), tx('2026-11-03', 500, 2), tx('2026-11-20', 100, 1), tx('2026-10-09', 1_000, 1)];
+    const recap = monthRecap(txs, cats, [{ id: 1, goalId: 1, amount: 2_000_00, day: '2026-11-15' }], ['2026-11-04', '2026-12-01'], '2026-11');
+    expect(recap).toMatchObject({
+      total: 900_00, previous: 1_000_00, count: 3, daysLogged: 2, noSpendDays: 1, saved: 2_000_00,
+      top: { name: 'Fun', total: 500_00 }, peak: { day: '2026-11-03', total: 800_00 },
+    });
+  });
+
+  test('an empty month has no recap', () => {
+    expect(monthRecap([], cats, [], [], '2026-11')).toBeNull();
+  });
+});
+
+describe('guessing game', () => {
+  test('rounds to a guessable figure for its size', () => {
+    expect(roundNice(47_30)).toBe(45_00);
+    expect(roundNice(1_240_50)).toBe(1_250_00);
+    expect(roundNice(23_480_00)).toBe(23_500_00);
+    expect(roundNice(1_00)).toBe(5_00);
+  });
+
+  test('each question offers three different amounts and the answer is the real one, rounded', () => {
+    const round = buildGuessRound([{ id: 1, label: 'Food', total: 1_240_50 }, { id: 2, label: 'Fun', total: 399_00 }, { id: 3, label: 'Rent', total: 0 }], 42);
+    expect(round).toHaveLength(2);
+    for (const q of round) {
+      expect(new Set(q.options).size).toBe(3);
+      expect(q.options[q.answer]).toBe(roundNice(q.exact));
+    }
+  });
+
+  test('skips amounts too small to make three distinct options', () => {
+    expect(buildGuessRound([{ id: 1, label: 'Tiny', total: 2_00 }], 1)).toEqual([]);
+  });
+});
+
+describe('splitting a bill', () => {
+  test('parts always add up to the total, with odd paise staying with the payer', () => {
+    expect(splitShares(450_00, 2)).toEqual({ each: 150_00, mine: 150_00 });
+    expect(splitShares(100_00, 2)).toEqual({ each: 33_33, mine: 33_34 });
+    const { each, mine } = splitShares(999_99, 6);
+    expect(each * 6 + mine).toBe(999_99);
+  });
+
+  test('refuses nonsense', () => {
+    expect(() => splitShares(450_00, 0)).toThrow('at least one friend');
+    expect(() => splitShares(2, 5)).toThrow('too small');
+  });
+
+  test('friend names are trimmed, de-duplicated and capped', () => {
+    expect(parseFriends(' Asha, ravi ,, asha ,Meera ')).toEqual(['Asha', 'ravi', 'Meera']);
+    expect(parseFriends('a,b,c,d,e,f,g,h,i,j')).toHaveLength(8);
+    expect(parseFriends('  ,  ')).toEqual([]);
+  });
+
+  test('names read naturally in a sentence', () => {
+    expect(listNames(['Asha'])).toBe('Asha');
+    expect(listNames(['Asha', 'Ravi'])).toBe('Asha and Ravi');
+    expect(listNames(['Asha', 'Ravi', 'Meera'])).toBe('Asha, Ravi and Meera');
+  });
+
+  test('a backup made before splitting existed restores with no splits', () => {
+    const old = JSON.stringify({ app: 'pennary', version: 1, data: {
+      categories: [{ id: 1, name: 'Food', icon: 'food', color: '#D9482B', archived: false }],
+      txs: [], bills: [], goals: [], goalEntries: [], noSpendDays: [], settings: {},
+    } });
+    expect(parseBackup(old).ious).toEqual([]);
   });
 });

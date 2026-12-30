@@ -4,7 +4,9 @@ import { parseBackup } from '@/lib/backup';
 import { dueToRestore, nextDueAfterPay } from '@/lib/bills';
 import { isDayKey, parts, todayKey } from '@/lib/dates';
 import { isValidAmount } from '@/lib/money';
-import type { Bill, BillUnit, Category, Goal, GoalEntry, ThemePref, Tx } from '@/lib/types';
+import { repeatKey } from '@/lib/repeats';
+import { splitShares } from '@/lib/split';
+import type { Bill, BillUnit, Category, Goal, GoalEntry, Iou, ThemePref, Tx } from '@/lib/types';
 
 import * as db from './db';
 
@@ -23,6 +25,15 @@ export type Settings = {
   reminders: boolean;
   /** The app asks for the phone's fingerprint or screen lock before opening. */
   lock: boolean;
+  /** The day the habit of the day was last marked as read. */
+  habitDay: string;
+  guessBest: number;
+  /** Regular-payment suggestions the person said are not bills. */
+  dismissedRepeats: string[];
+  /** Folder outside the app where a backup file is kept up to date. Empty when automatic backup is off. */
+  backupFolder: string;
+  /** When the automatic backup was last written, as an ISO time. */
+  backupSavedAt: string;
 };
 
 type Status = 'loading' | 'ready' | 'error';
@@ -38,10 +49,16 @@ type State = {
   bills: Bill[];
   goals: Goal[];
   goalEntries: GoalEntry[];
+  ious: Iou[];
   noSpendDays: string[];
   settings: Settings;
   load: () => Promise<void>;
   addTx: (input: TxInput) => Promise<void>;
+  /** Logs your share of a bill you paid and records what each friend owes. `input.amount` is the whole bill. Returns your share. */
+  addSplitTx: (input: TxInput, friends: readonly string[]) => Promise<number>;
+  settleIou: (id: number) => Promise<void>;
+  dismissRepeat: (name: string, amount: number) => Promise<void>;
+  recordGuess: (score: number) => Promise<void>;
   updateTx: (id: number, input: TxInput) => Promise<void>;
   deleteTx: (id: number) => Promise<void>;
   addCategory: (name: string, icon: string, color: string) => Promise<number>;
@@ -60,12 +77,35 @@ type State = {
   setWelcomed: () => Promise<void>;
   setReminders: (on: boolean) => Promise<void>;
   setLock: (on: boolean) => Promise<void>;
+  markHabitRead: (day: string) => Promise<void>;
   /** Replaces all data with a backup file's contents. Throws, changing nothing, if the file is not valid. */
   restore: (backupText: string) => Promise<void>;
+  setBackupFolder: (uri: string) => Promise<void>;
+  setBackupSaved: (iso: string) => Promise<void>;
+  /** Deletes every expense, bill, goal, split and setting, leaving a fresh diary. Cannot be undone. */
+  eraseAll: () => Promise<void>;
   recordGame: (score: number) => Promise<void>;
 };
 
-const DEFAULT_SETTINGS: Settings = { budget: 0, theme: 'system', gameBest: 0, gameLastDay: '', gameLastScore: 0, welcomed: false, reminders: false, lock: false };
+const DEFAULT_SETTINGS: Settings = { budget: 0, theme: 'system', gameBest: 0, gameLastDay: '', gameLastScore: 0, welcomed: false, reminders: false, lock: false, habitDay: '', guessBest: 0, dismissedRepeats: [], backupFolder: '', backupSavedAt: '' };
+
+/** Settings tied to this phone rather than to the diary, kept through a restore. */
+function deviceSettings(settings: Settings): Record<string, string> {
+  return { lock: settings.lock ? '1' : '0', backupFolder: settings.backupFolder, backupSavedAt: settings.backupSavedAt };
+}
+
+const MAX_DISMISSED = 100;
+
+/** A stored list of keys. Anything unreadable counts as an empty list. */
+function parseKeys(raw: string | undefined): string[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === 'string').slice(-MAX_DISMISSED) : [];
+  } catch {
+    return [];
+  }
+}
 
 function parseSettings(raw: Record<string, string>): Settings {
   const int = (key: string) => {
@@ -82,6 +122,11 @@ function parseSettings(raw: Record<string, string>): Settings {
     welcomed: raw.welcomed === '1',
     reminders: raw.reminders === '1',
     lock: raw.lock === '1',
+    habitDay: raw.habitDay && isDayKey(raw.habitDay) ? raw.habitDay : '',
+    guessBest: int('guessBest'),
+    dismissedRepeats: parseKeys(raw.dismissedRepeats),
+    backupFolder: raw.backupFolder ?? '',
+    backupSavedAt: raw.backupSavedAt ?? '',
   };
 }
 
@@ -133,6 +178,7 @@ export const useStore = create<State>((set, get) => {
     bills: [],
     goals: [],
     goalEntries: [],
+    ious: [],
     noSpendDays: [],
     settings: DEFAULT_SETTINGS,
 
@@ -154,6 +200,39 @@ export const useStore = create<State>((set, get) => {
         txs: [...s.txs, { ...row, id }].sort(byNewest),
         noSpendDays: s.noSpendDays.filter((d) => d !== clean.day),
       }));
+    },
+
+    addSplitTx: async (input, friends) => {
+      const clean = cleanTx(input);
+      if (friends.length === 0) throw new Error('Add at least one friend to split with.');
+      const shares = splitShares(clean.amount, friends.length);
+      const row = { ...clean, amount: shares.mine, createdAt: Date.now(), billId: null, prevDue: null };
+      const note = clean.note === '' ? (get().categories.find((c) => c.id === clean.categoryId)?.name ?? '') : clean.note;
+      const owed = friends.map((name) => ({ name, amount: shares.each, note, day: clean.day, settled: false }));
+      const { txId, iouIds } = await db.insertSplitTx(row, owed);
+      set((s) => ({
+        txs: [...s.txs, { ...row, id: txId }].sort(byNewest),
+        ious: [...s.ious, ...owed.map((iou, index) => ({ ...iou, id: iouIds[index] ?? 0 }))],
+        noSpendDays: s.noSpendDays.filter((d) => d !== clean.day),
+      }));
+      return shares.mine;
+    },
+
+    settleIou: async (id) => {
+      await db.settleIou(id);
+      set((s) => ({ ious: s.ious.map((iou) => (iou.id === id ? { ...iou, settled: true } : iou)) }));
+    },
+
+    dismissRepeat: async (name, amount) => {
+      const dismissedRepeats = [...new Set([...get().settings.dismissedRepeats, repeatKey(name, amount)])].slice(-MAX_DISMISSED);
+      await db.putSettings({ dismissedRepeats: JSON.stringify(dismissedRepeats) });
+      set((s) => ({ settings: { ...s.settings, dismissedRepeats } }));
+    },
+
+    recordGuess: async (score) => {
+      const guessBest = Math.max(get().settings.guessBest, score);
+      await db.putSettings({ guessBest: String(guessBest) });
+      set((s) => ({ settings: { ...s.settings, guessBest } }));
     },
 
     updateTx: async (id, input) => {
@@ -297,6 +376,12 @@ export const useStore = create<State>((set, get) => {
       set((s) => ({ settings: { ...s.settings, reminders: on } }));
     },
 
+    markHabitRead: async (day) => {
+      assertDay(day);
+      await db.putSettings({ habitDay: day });
+      set((s) => ({ settings: { ...s.settings, habitDay: day } }));
+    },
+
     setLock: async (on) => {
       await db.putSettings({ lock: on ? '1' : '0' });
       set((s) => ({ settings: { ...s.settings, lock: on } }));
@@ -304,11 +389,29 @@ export const useStore = create<State>((set, get) => {
 
     restore: async (backupText) => {
       const data = parseBackup(backupText);
-      // The app lock belongs to this phone, not to the backup: a restore neither removes it nor adds one.
-      const settings = { ...data.settings, lock: get().settings.lock ? '1' : '0' };
+      // The app lock and backup folder belong to this phone, not to the backup: a restore leaves them as they are.
+      const settings = { ...data.settings, ...deviceSettings(get().settings) };
       await db.replaceAll({ ...data, settings });
       await get().load();
       if (get().status === 'error') throw new Error(get().error ?? 'The restored data could not be opened.');
+    },
+
+    setBackupFolder: async (uri) => {
+      await db.putSettings({ backupFolder: uri, backupSavedAt: '' });
+      set((s) => ({ settings: { ...s.settings, backupFolder: uri, backupSavedAt: '' } }));
+    },
+
+    setBackupSaved: async (iso) => {
+      await db.putSettings({ backupSavedAt: iso });
+      set((s) => ({ settings: { ...s.settings, backupSavedAt: iso } }));
+    },
+
+    eraseAll: async () => {
+      // Only the app lock is kept. Dropping the backup folder switches automatic backup off, so the
+      // erased diary can never overwrite the last good backup file.
+      await db.eraseAll({ lock: get().settings.lock ? '1' : '0' });
+      await get().load();
+      if (get().status === 'error') throw new Error(get().error ?? 'The app could not reopen after erasing.');
     },
 
     recordGame: async (score) => {

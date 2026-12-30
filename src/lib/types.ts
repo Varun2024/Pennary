@@ -50,4 +50,14 @@ export type GoalEntry = {
   day: string;
 };
 
+/** Money a friend owes you from a split bill. */
+export type Iou = {
+  id: number;
+  name: string;
+  amount: number;
+  note: string;
+  day: string;
+  settled: boolean;
+};
+
 export type ThemePref = 'system' | 'light' | 'dark';

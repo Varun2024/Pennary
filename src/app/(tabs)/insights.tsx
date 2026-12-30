@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -11,7 +12,7 @@ import { radius, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 import { Bars, Donut, Progress, type Slice } from '@/ui/charts';
 import { Icon } from '@/ui/Icon';
-import { Empty, ScreenHeader, Tile } from '@/ui/kit';
+import { Button, Empty, ScreenHeader, Tile } from '@/ui/kit';
 import { Pressy } from '@/ui/Pressy';
 import { Screen, useToday } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
@@ -84,6 +85,15 @@ export default function Insights() {
               {saved > 0 ? `${formatINR(saved)} moved into savings this month` : `${formatINR(-saved)} taken out of savings this month`}
             </Text>
           ) : null}
+
+          {isCurrent ? null : (
+            <Button
+              label={`Play the ${monthLabel(month, true).split(' ')[0]} recap`}
+              kind="quiet"
+              style={{ marginTop: space.lg }}
+              onPress={() => router.push({ pathname: '/recap', params: { month } })}
+            />
+          )}
 
           <View style={styles.block}>
             <Text variant="heading">Where did it go?</Text>

@@ -3,6 +3,7 @@ import { File, Paths } from 'expo-file-system';
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
 
 import { loadAll } from '@/data/db';
+import { useStore } from '@/data/store';
 import { MAX_BACKUP_BYTES, toBackup, toCsv } from '@/lib/backup';
 import { todayKey } from '@/lib/dates';
 
@@ -43,4 +44,12 @@ export async function pickBackupText(): Promise<string | null> {
   const text = await new File(asset.uri).text();
   if (text.length > MAX_BACKUP_BYTES) throw new Error('That file is too large to be a Pennary backup.');
   return text;
+}
+
+/** Picks a backup file and restores it. Returns false if the person backed out of choosing. */
+export async function restoreFromPickedFile(): Promise<boolean> {
+  const text = await pickBackupText();
+  if (text === null) return false;
+  await useStore.getState().restore(text);
+  return true;
 }

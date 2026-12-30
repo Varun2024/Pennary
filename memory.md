@@ -35,6 +35,8 @@ Everything unchecked in `phases.md`. Notably: no SMS capture. The app lock is bu
 - The repo is github.com/Varun2024/Pennary, branch `main`. Its first seven commits are backdated (29 Nov to 5 Dec 2026) at the owner's request.
 - The template's MIT licence file (copyright Expo) was removed. The project has no licence yet; that is the owner's call.
 
+- Automatic backup must never write when the app is empty, and erase-all must turn it off: both protect the last good backup file from being overwritten.
+
 ## Owner preferences seen
 
 - Wants suggestions offered, then decisions made for them. Dislikes cheap copies of other apps.

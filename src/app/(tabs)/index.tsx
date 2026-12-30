@@ -5,8 +5,8 @@ import { useStore } from '@/data/store';
 import { categoryOf, TxRow } from '@/features/TxRow';
 import { billStatus, statusLabel } from '@/lib/bills';
 import { categoryLimits } from '@/lib/budgets';
-import { diffDays, monthOf, shortDate, weekdayOf } from '@/lib/dates';
-import { checkedInDays, daySpend, safeToSpend, streak } from '@/lib/insights';
+import { diffDays, monthLabel, monthOf, parts, shiftMonth, shortDate, weekdayOf } from '@/lib/dates';
+import { checkedInDays, daySpend, monthSpend, safeToSpend, streak } from '@/lib/insights';
 import { mascotSay } from '@/lib/mascot';
 import { formatINR, formatRupees } from '@/lib/money';
 import { noteForDay } from '@/lib/notes';
@@ -22,6 +22,7 @@ import { attempt, useUi } from '@/ui/uiStore';
 
 const HERO_OVER = '#FF8A73';
 const UPCOMING_DAYS = 7;
+const RECAP_DAYS = 7;
 
 export default function Today() {
   const theme = useTheme();
@@ -38,6 +39,9 @@ export default function Today() {
   const markedNoSpend = noSpendDays.includes(today);
   const upcoming = bills.filter((bill) => diffDays(today, bill.nextDue) <= UPCOMING_DAYS);
   const playedToday = settings.gameLastDay === today;
+  // Offered for the first week of a month, while last month is still fresh.
+  const lastMonth = shiftMonth(monthOf(today), -1);
+  const recapReady = parts(today).d <= RECAP_DAYS && monthSpend(txs, lastMonth) > 0;
   const limits = categoryLimits(categories, txs, monthOf(today));
   const worstOver = limits.find((limit) => limit.state === 'over');
   const worstNear = limits.find((limit) => limit.state === 'near');
@@ -79,6 +83,22 @@ export default function Today() {
           <Text variant="bodyStrong">{penn.line}</Text>
         </View>
       </View>
+
+      {recapReady ? (
+        <Pressy
+          label={`Play your ${monthLabel(lastMonth, true)} recap`}
+          sink={0.98}
+          onPress={() => router.push({ pathname: '/recap', params: { month: lastMonth } })}
+          style={[styles.game, { backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line, marginTop: space.lg }]}
+        >
+          <Icon name="calendar" color={theme.ink} size={28} />
+          <View style={{ flex: 1 }}>
+            <Text variant="bodyStrong">Your {monthLabel(lastMonth, true).split(' ')[0]} recap is ready</Text>
+            <Text variant="caption" color="inkSoft">Last month in five quick pages</Text>
+          </View>
+          <Icon name="forward" color={theme.ink} size={18} />
+        </Pressy>
+      ) : null}
 
       {upcoming.length > 0 ? (
         <View style={styles.section}>
@@ -133,10 +153,7 @@ export default function Today() {
         )}
       </View>
 
-      <View style={[styles.note, { borderColor: theme.line }]}>
-        <Text variant="caption" color="inkSoft">Today&apos;s money habit</Text>
-        <Text variant="heading" style={{ lineHeight: 26 }}>{noteForDay(today)}</Text>
-      </View>
+      <Habit today={today} />
 
       <Pressy
         label="Play Higher or lower"
@@ -155,7 +172,59 @@ export default function Today() {
         </View>
         <Icon name="forward" color={theme.ink} size={18} />
       </Pressy>
+
+      <Pressy
+        label="Play Near enough"
+        sink={0.98}
+        onPress={() => router.push('/guess')}
+        style={[styles.game, { backgroundColor: theme.sunken, marginTop: space.sm }]}
+      >
+        <Icon name="coin" color={theme.ink} size={30} />
+        <View style={{ flex: 1 }}>
+          <Text variant="bodyStrong">Near enough</Text>
+          <Text variant="caption" color="inkSoft">
+            {settings.guessBest > 0 ? `Guess what you spent. Best: ${settings.guessBest}` : 'Guess how much you really spent'}
+          </Text>
+        </View>
+        <Icon name="forward" color={theme.ink} size={18} />
+      </Pressy>
     </Screen>
+  );
+}
+
+/**
+ * The habit of the day, as its own dark slip so it cannot be mistaken for a list row.
+ * Marking it read folds it down to one line for the rest of the day.
+ */
+function Habit({ today }: { today: string }) {
+  const theme = useTheme();
+  const read = useStore((s) => s.settings.habitDay === today);
+  const markHabitRead = useStore((s) => s.markHabitRead);
+  const note = noteForDay(today);
+
+  if (read) {
+    return (
+      <View style={[styles.habitDone, { backgroundColor: theme.sunken }]}>
+        <Icon name="check" color={theme.good} size={18} />
+        <Text variant="caption" color="inkSoft" style={{ flex: 1 }} numberOfLines={2}>
+          Today&apos;s habit: {note}
+        </Text>
+      </View>
+    );
+  }
+  return (
+    <View style={[styles.habit, { backgroundColor: theme.heroBg }]}>
+      <View style={styles.habitHead}>
+        <Icon name="book" color={theme.accent} size={20} />
+        <Text variant="label" color={theme.heroSoft} style={{ flex: 1 }}>Money habit of the day</Text>
+      </View>
+      <Text variant="title" color={theme.heroInk} style={{ lineHeight: 30 }}>{note}</Text>
+      <Perforation color={theme.heroSoft} />
+      <Pressy label="Got it. Mark today's habit as read" onPress={() => void attempt(() => markHabitRead(today))} style={styles.habitAction}>
+        <Icon name="check" color={theme.accent} size={18} />
+        <Text variant="bodyStrong" color={theme.accent}>Got it</Text>
+      </Pressy>
+    </View>
   );
 }
 
@@ -236,6 +305,9 @@ const styles = StyleSheet.create({
   strip: { paddingHorizontal: space.xl, gap: space.md },
   billCard: { width: 148, padding: space.lg, borderRadius: radius.card, borderWidth: 1.5, gap: 4 },
   card: { padding: space.lg, borderRadius: radius.card, borderWidth: 1, gap: space.sm },
-  note: { marginTop: space.xxl, paddingVertical: space.xl, borderTopWidth: 1, borderBottomWidth: 1, gap: space.sm },
+  habit: { marginTop: space.xxl, padding: space.xl, borderRadius: radius.card, gap: space.md },
+  habitHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  habitAction: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44, alignSelf: 'flex-start', paddingRight: space.lg },
+  habitDone: { marginTop: space.xxl, flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.control },
   game: { marginTop: space.xl, flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.card },
 });

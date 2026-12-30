@@ -13,7 +13,10 @@ Everything is stored on the phone. There is no account and no server.
 - **Insights:** month total, comparison with last month, split by category and by day
 - **Habits:** a daily money note, a logging streak and no-spend days
 - **Penn:** a receipt-shaped mascot who reacts to your real numbers
-- **Higher or lower:** a five-question game built from your own spending
+- **Games:** Higher or lower and Near enough, both built from your own spending
+- **Splits:** log your share of a shared bill and track what friends owe
+- **Recap:** a short story of each finished month
+- **Safety:** backup and restore, bill reminders, app lock
 
 ## Run it
 

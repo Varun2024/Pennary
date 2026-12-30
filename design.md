@@ -50,6 +50,8 @@ Penn is a paper receipt with a face: folded corner, two printed lines, torn bott
 - Sheet slide and scrim: shows the sheet is a layer over the screen.
 - Count-up on headline figures: draws the eye to a number that changed.
 - Donut turn-in on month change: signals new data.
+- Save slip after logging an expense: repeats back what was recorded, so a wrong amount is caught at once.
+- Recap pages fade up one at a time: each fact gets its own beat.
 - No loops. All motion is skipped when the phone asks for reduced motion.
 
 ## Themes

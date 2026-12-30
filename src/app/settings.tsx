@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useStore } from '@/data/store';
-import { exportBackup, exportCsv, pickBackupText } from '@/features/backupFiles';
+import { chooseBackupFolder, stopAutoBackup } from '@/features/autoBackup';
+import { exportBackup, exportCsv, restoreFromPickedFile } from '@/features/backupFiles';
 import { turnOffLock, turnOnLock } from '@/features/lock';
 import { turnOffReminders, turnOnReminders } from '@/features/reminders';
 import { formatINR } from '@/lib/money';
@@ -30,7 +31,6 @@ export default function Settings() {
   const categories = useStore((s) => s.categories);
   const setTheme = useStore((s) => s.setTheme);
   const setCategoryArchived = useStore((s) => s.setCategoryArchived);
-  const restore = useStore((s) => s.restore);
   const limitTotal = categories.reduce((sum, c) => sum + (c.archived ? 0 : c.budget), 0);
   const notify = useUi((s) => s.notify);
   const [restoreArmed, setRestoreArmed] = useState(false);
@@ -45,11 +45,12 @@ export default function Settings() {
   };
 
   const restoreFromFile = async () => {
-    const text = await pickBackupText();
-    if (text === null) return;
-    await restore(text);
-    notify('Backup restored');
+    if (await restoreFromPickedFile()) notify('Backup restored');
   };
+  const eraseAll = useStore((s) => s.eraseAll);
+  const [eraseArmed, setEraseArmed] = useState(false);
+  const autoOn = settings.backupFolder !== '';
+  const savedAt = settings.backupSavedAt === '' ? null : new Date(settings.backupSavedAt);
 
   return (
     <Screen>
@@ -150,6 +151,37 @@ export default function Settings() {
           Everything you log is stored on this phone and nowhere else. Pennary has no account, no server and works without internet.
           Uninstalling the app deletes it, so save a backup file somewhere safe now and then.
         </Text>
+        <Pressy
+          label="Expense history. See, search and change every expense"
+          sink={0.98}
+          onPress={() => router.push('/history')}
+          style={[styles.row, { backgroundColor: theme.surface, borderColor: theme.line }]}
+        >
+          <View style={{ flex: 1 }}>
+            <Text variant="bodyStrong">Expense history</Text>
+            <Text variant="caption" color="inkSoft">See, search, change or delete any expense</Text>
+          </View>
+          <Icon name="forward" color={theme.ink} size={18} />
+        </Pressy>
+
+        <View style={[styles.auto, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+          <Text variant="bodyStrong">Automatic backup: {autoOn ? 'on' : 'off'}</Text>
+          <Text variant="caption" color="inkSoft">
+            {autoOn
+              ? savedAt && !Number.isNaN(savedAt.getTime())
+                ? `A backup file in your chosen folder is rewritten after every change. Last saved ${savedAt.toLocaleString()}.`
+                : 'A backup file in your chosen folder is rewritten after every change. It will be saved after your next change.'
+              : 'Choose a folder on your phone, such as Documents. Pennary keeps a backup file there that survives uninstalling the app. After reinstalling, restore from that file.'}
+          </Text>
+          <Button
+            label={autoOn ? 'Change the backup folder' : 'Choose a backup folder'}
+            kind="quiet"
+            disabled={working}
+            onPress={() => void run(chooseBackupFolder, 'Automatic backup is on')}
+          />
+          {autoOn ? <Button label="Turn off automatic backup" kind="danger" style={{ minHeight: 44 }} disabled={working} onPress={() => void run(stopAutoBackup)} /> : null}
+        </View>
+
         <Button label="Save a backup file" kind="quiet" disabled={working} onPress={() => void run(exportBackup)} />
         <Button label="Export expenses as a spreadsheet (CSV)" kind="quiet" disabled={working} onPress={() => void run(exportCsv)} />
         <Button
@@ -170,6 +202,24 @@ export default function Settings() {
             Restoring replaces everything on this phone with the contents of the backup. Save a backup of today first if you might want it.
           </Text>
         ) : null}
+        <Button
+          label={eraseArmed ? 'Tap again to erase everything for good' : 'Erase all my data'}
+          kind="danger"
+          disabled={working}
+          onPress={() => {
+            if (!eraseArmed) {
+              setEraseArmed(true);
+              return;
+            }
+            setEraseArmed(false);
+            void run(eraseAll, 'Everything was erased');
+          }}
+        />
+        {eraseArmed ? (
+          <Text variant="caption" color="bad" accessibilityLiveRegion="polite">
+            This deletes every expense, bill, goal, split and setting on this phone and cannot be undone. Backup files you saved earlier are not touched.
+          </Text>
+        ) : null}
       </View>
     </Screen>
   );
@@ -178,6 +228,7 @@ export default function Settings() {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', padding: space.lg, borderRadius: radius.card, borderWidth: 1 },
   section: { marginTop: space.xxl, gap: space.md },
+  auto: { padding: space.lg, borderRadius: radius.card, borderWidth: 1, gap: space.sm },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   category: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 60, borderBottomWidth: 1 },
   toggle: { minHeight: 44, minWidth: 64, paddingHorizontal: space.md, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },

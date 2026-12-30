@@ -64,4 +64,16 @@ src/lib        pure logic + lib.test.ts
 - Bill reminders: local notifications at 9:00 the day before and on the due day, rebuilt whenever bills change and on launch. Off until switched on in Settings or Bills, which asks for permission. 64 tests cover the planning; the notifications themselves have not been seen on a phone.
 - Per-category monthly limits (schema v3 adds `categories.budget`): set from Settings or by tapping a category in Insights. The add-expense sheet shows what is left, Insights bars measure the limit, and Penn warns at four fifths and when a limit is passed. 69 tests.
 - App lock: uses the phone's own fingerprint, face or screen lock (no separate PIN is stored). Asks at launch and after 30 seconds in the background. If the phone's lock is removed the app lock turns itself off rather than locking the owner out. A restore keeps this phone's lock setting. Not testable in a browser, so untested until run on the phone.
-- Still to check on the phone: fonts, safe areas, haptics, back button, backup and restore, a reminder arriving, the app lock.
+- Owner confirmed on the phone: app lock works, haptics are good.
+- Save confirmation: a receipt slip for the expense just logged springs up with Penn and a lime tick, then files itself away. Tap to dismiss; honours reduced motion.
+- Habit of the day is now a dark slip below the Today list (owner asked for it to stand out, then for that position), with "Got it" folding it to one line for the day.
+- Regular-payment detection: same note and amount in two of the last four months is offered on Bills as a bill to track, or dismissed for good.
+- Monthly recap: a paged story (total, top category, biggest day, days logged, savings) opened from Insights for past months and from Today in the first week of a month.
+- Second game, Near enough: pick the amount closest to what you spent on a category.
+- Split with friends (schema v4 adds `ious`): enter the whole bill and names; only your share is logged, and Bills lists what each friend owes until marked paid back. Equal splits only.
+- 83 tests. All of the above clicked through in a browser; none of it seen on the phone yet.
+- Owner: the save animation is great; reported "notification has a bug" without detail. Silenced the Expo Go push-notifications banner as the likeliest cause; the actual bug is unconfirmed, ask what was seen.
+- Data that survives a reinstall: automatic backup rewrites a file in a folder the owner chooses outside the app (never when the app is empty, so a fresh install cannot overwrite it), and the welcome screen offers "I have a backup file to restore". Android cloud backup is enabled for standalone builds. Untested on a phone.
+- Erase all my data in Settings (asks twice, keeps only the app lock, switches automatic backup off).
+- Expense history: reachable from Settings as well as Today, with search by note or category; tapping a row edits or deletes it.
+- Still to check on the phone: fonts, safe areas, back button, backup and restore, automatic backup to a folder, a reminder arriving, and the features built today.

@@ -1,3 +1,6 @@
+// Must come first: it silences a banner the next import would otherwise raise in Expo Go.
+import './quietExpoGo';
+
 import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';

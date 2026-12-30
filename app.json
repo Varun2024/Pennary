@@ -17,7 +17,8 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "app.pennary.mobile"
+      "package": "app.pennary.mobile",
+      "allowBackup": true
     },
     "web": {
       "favicon": "./assets/favicon.png"

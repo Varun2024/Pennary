@@ -4,8 +4,9 @@ import { StyleSheet, View } from 'react-native';
 import { describeError, useStore } from '@/data/store';
 import { cycleLabel, dueToRestore } from '@/lib/bills';
 import { categoryLimits, limitFor } from '@/lib/budgets';
-import { addDays, monthOf, todayKey } from '@/lib/dates';
+import { addDays, monthOf, relativeDay, todayKey } from '@/lib/dates';
 import { formatINR, keypadToPaise, paiseToKeypad } from '@/lib/money';
+import { listNames, parseFriends, splitShares, type Shares } from '@/lib/split';
 import type { BillUnit, Tx } from '@/lib/types';
 import { CATEGORY_COLORS, space } from '@/theme/tokens';
 import { Button, Chip, Field, InlineError } from '@/ui/kit';
@@ -19,13 +20,15 @@ import { AmountPad, CategoryPicker, DayStepper, LookPicker } from './parts';
 function useSubmit(close: () => void) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const submit = async (action: () => Promise<unknown>, done: string) => {
+  /** `onSaved` replaces the plain notice, for saves that earn the full confirmation. */
+  const submit = async (action: () => Promise<unknown>, done: string, onSaved?: () => void) => {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
       await action();
-      useUi.getState().notify(done);
+      if (onSaved) onSaved();
+      else useUi.getState().notify(done);
       close();
     } catch (failure: unknown) {
       setError(describeError(failure));
@@ -96,8 +99,24 @@ function ExpenseSheet({ tx, onClosed }: { tx?: Tx; onClosed: () => void }) {
   const [day, setDay] = useState(tx?.day ?? today);
   const [note, setNote] = useState(tx?.note ?? '');
   const [addingCategory, setAddingCategory] = useState(false);
+  const [splitting, setSplitting] = useState(false);
+  const [friendsText, setFriendsText] = useState('');
+  const addSplitTx = useStore((s) => s.addSplitTx);
 
   const paise = keypadToPaise(amount);
+  const friends = splitting ? parseFriends(friendsText) : [];
+  // Your share once the bill is split, or null while the split is not yet possible.
+  let shares: Shares | null = null;
+  if (friends.length > 0 && paise > 0) {
+    try {
+      shares = splitShares(paise, friends.length);
+    } catch {
+      shares = null;
+    }
+  }
+  const logged = shares ? shares.mine : paise;
+  const picked = categories.find((c) => c.id === categoryId);
+  const celebrate = useUi((s) => s.celebrate);
 
   return (
     <Sheet title={addingCategory ? 'New category' : tx ? 'Edit expense' : 'Add expense'} onClosed={onClosed}>
@@ -116,12 +135,24 @@ function ExpenseSheet({ tx, onClosed }: { tx?: Tx; onClosed: () => void }) {
             amount={amount}
             setAmount={setAmount}
             footer={{
-              label: tx ? 'Save changes' : paise > 0 ? `Save ${formatINR(paise)}` : 'Save expense',
+              label: tx ? 'Save changes' : shares ? `Save your share ${formatINR(shares.mine)}` : paise > 0 ? `Save ${formatINR(paise)}` : 'Save expense',
               save: () => {
                 const input = { amount: paise, categoryId: categoryId ?? -1, note, day };
-                return tx ? updateTx(tx.id, input) : addTx(input);
+                if (tx) return updateTx(tx.id, input);
+                return splitting ? addSplitTx(input, friends) : addTx(input);
               },
               done: tx ? 'Expense updated' : 'Expense saved',
+              onSaved: tx || !picked
+                ? undefined
+                : () =>
+                    celebrate({
+                      heading: 'Logged',
+                      title: note.trim() === '' ? picked.name : note.trim(),
+                      caption: shares ? `Your share · split with ${listNames(friends)}` : `${picked.name} · ${relativeDay(day, today)}`,
+                      amount: logged,
+                      icon: picked.icon,
+                      color: picked.color,
+                    }),
               remove: tx ? () => deleteTx(tx.id) : undefined,
               removed: tx && dueToRestore(tx, allTxs, bills) !== null ? 'Payment deleted. The bill is due again.' : undefined,
             }}
@@ -130,6 +161,30 @@ function ExpenseSheet({ tx, onClosed }: { tx?: Tx; onClosed: () => void }) {
             <LimitNote categoryId={categoryId} day={day} />
             <DayStepper day={day} today={today} onChange={setDay} max={today} />
             <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder="What was it for?" maxLength={80} />
+            {tx ? null : (
+              <View style={{ gap: space.sm }}>
+                <View style={styles.wrap}>
+                  <Chip label="Split with friends" selected={splitting} onPress={() => setSplitting(!splitting)} />
+                </View>
+                {splitting ? (
+                  <>
+                    <Field
+                      label="Who with? Separate names with commas"
+                      value={friendsText}
+                      onChangeText={setFriendsText}
+                      placeholder="Asha, Ravi"
+                      maxLength={200}
+                      autoCapitalize="words"
+                    />
+                    <Text variant="label" color="inkSoft" accessibilityLiveRegion="polite">
+                      {shares
+                        ? `Enter the whole bill. Your share is ${formatINR(shares.mine)}; ${listNames(friends)} ${friends.length === 1 ? 'owes' : 'each owe'} you ${formatINR(shares.each)}.`
+                        : 'Enter the whole bill and at least one name. Only your share is logged as your spending.'}
+                    </Text>
+                  </>
+                ) : null}
+              </View>
+            )}
           </ExpenseForm>
         )
       }
@@ -144,7 +199,7 @@ interface ExpenseFormProps {
   children: ReactNode;
   /** Rendered under the save button, for rare actions that should not sit above the keypad. */
   after?: ReactNode;
-  footer: { label: string; save: () => Promise<unknown>; done: string; remove?: () => Promise<unknown>; removed?: string; removeLabel?: string };
+  footer: { label: string; save: () => Promise<unknown>; done: string; remove?: () => Promise<unknown>; removed?: string; removeLabel?: string; onSaved?: () => void };
 }
 
 function ExpenseForm({ close, amount, setAmount, children, after, footer }: ExpenseFormProps) {
@@ -154,7 +209,7 @@ function ExpenseForm({ close, amount, setAmount, children, after, footer }: Expe
       {children}
       <AmountPad text={amount} onChange={setAmount} />
       <InlineError text={error} />
-      <Button label={footer.label} disabled={busy} onPress={() => submit(footer.save, footer.done)} />
+      <Button label={footer.label} disabled={busy} onPress={() => submit(footer.save, footer.done, footer.onSaved)} />
       {footer.remove ? (
         <Button label={footer.removeLabel ?? 'Delete expense'} kind="danger" disabled={busy} onPress={() => submit(footer.remove!, footer.removed ?? 'Expense deleted')} />
       ) : null}
