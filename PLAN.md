@@ -22,7 +22,7 @@ Owner's brief: UI/UX heavy, every component custom drawn (no stock native widget
 
 ## Phase 2 (pitched to the owner, not built)
 
-SMS/UPI auto-capture, bill reminders (local notifications), home-screen widget, per-category budgets, subscription detection, split with friends, monthly recap story, app lock, export and backup, more minigames. Order and triggers are in `phases.md`.
+SMS/UPI auto-capture, bill reminders (local notifications), home-screen widget, per-category budgets, subscription detection, split with friends, monthly recap story, app lock, more minigames. (Export and backup are built.) Order and triggers are in `phases.md`.
 
 ## Skipped on purpose
 
@@ -55,4 +55,10 @@ src/lib        pure logic + lib.test.ts
 - Renamed from the working name Kharcha to Pennary. A web screen found no conflicting app or trademark; the IP India and USPTO registries were not searched directly, so check them before publishing.
 - Owner ran it in Expo Go and reported the sheet collapsing when the keyboard opened. Cause: Android already resized the window and the sheet added the keyboard height again. Sheet now measures the real overlap. Fix not yet confirmed on the phone.
 - Added Penn the mascot (five moods driven by real data) and the app icon. 48 tests.
+- Owner confirmed the keyboard fix on the phone.
+- New start: animated intro (Penn on ink, wordmark) and a first-run welcome that leads to setting a budget. Native splash configured for standalone builds.
+- Pushed to github.com/Varun2024/Pennary as seven commits. At the owner's request they are dated 29 Nov to 5 Dec 2026; the work itself was done on 2026-12-31.
+- Fixed the three known review gaps: deleting the latest payment of a bill makes it due again (schema v2 adds `transactions.prev_due`); a day-based bill that falls twice before month end is held back twice; Insights follows the calendar across a month change.
+- Backup and export: JSON backup through the share sheet, CSV export of expenses, restore from a backup file with strict validation and an all-or-nothing replace. 61 tests.
+- Not verified on a phone: sharing a file, picking a file, and a full restore. Browser checks covered the database upgrade, the payment undo and the Settings controls.
 - Still to check on the phone: fonts, safe areas, haptics, back button.

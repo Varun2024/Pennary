@@ -27,20 +27,21 @@ Purpose: how the app is put together, why, and where it can fail.
 2. Screens select from the store and derive figures with `src/lib` functions on each render.
 3. A sheet calls a store action. The action validates, writes SQLite, then updates memory. If the write throws, memory is untouched and the sheet shows the message.
 
-## Schema (v1)
+## Schema (v2)
 
-`categories`, `transactions` (amount > 0, category FK, day, bill FK set null on delete), `bills` (every + unit + anchor_day + next_due), `goals`, `goal_entries` (signed amounts, cascade), `no_spend_days`, `settings` (key/value).
+`categories`, `transactions` (amount > 0, category FK, day, bill FK set null on delete, `prev_due` added in v2 so a bill payment can be undone), `bills` (every + unit + anchor_day + next_due), `goals`, `goal_entries` (signed amounts, cascade), `no_spend_days`, `settings` (key/value).
 
 ## Trust boundaries
 
-Only one: the user's fingers. All input is validated in `store.ts` before SQL, and all SQL is parameterised. There is no network code, no account, no secret.
+Two: the user's fingers, and backup files they choose to restore. All input is validated in `store.ts` (and `lib/backup.ts` for files) before SQL, and all SQL is parameterised. There is no network code, no account, no secret.
 
 ## Failure modes
 
 - DB fails to open: root layout shows an error screen with retry. Nothing is deleted.
 - DB newer than the app: migration refuses to open it rather than guess.
 - Font fails to load: app falls back to system type and still opens.
-- Uninstall or clearing app data loses everything. There is no backup yet (phase 2).
+- Uninstall or clearing app data loses everything unless a backup file was saved. Backups are manual, through the share sheet.
+- A backup file is untrusted input: `src/lib/backup.ts` checks every field and reference, and the restore replaces all tables in one transaction or changes nothing.
 
 ## Deliberately not here
 

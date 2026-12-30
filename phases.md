@@ -20,7 +20,8 @@ Trigger to advance: owner has logged real expenses for a week and lists what ann
 
 ## Phase 2: keep the data safe, then remind
 
-- [ ] Export to CSV and a JSON backup with restore (data is unrecoverable on uninstall until this exists)
+- [x] Export to CSV and a JSON backup with restore (built 2026-12-31)
+- [ ] Prove backup and restore on the phone: save a backup, clear the app, restore it
 - [ ] Bill reminders with local notifications
 - [ ] App lock with fingerprint or PIN
 - [ ] Per-category budgets

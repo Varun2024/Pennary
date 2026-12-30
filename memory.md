@@ -20,7 +20,7 @@ All of MVP in `PLAN.md`. Routes in `src/app`, design system in `src/ui`, forms i
 
 ## Not built
 
-Everything in `phases.md` phase 2 onward. Notably: no backup, no reminders, no SMS capture.
+Everything unchecked in `phases.md`. Notably: no reminders, no SMS capture. Backup, export and restore exist but are untested on a phone.
 
 ## Gotchas
 
@@ -31,6 +31,9 @@ Everything in `phases.md` phase 2 onward. Notably: no backup, no reminders, no S
 - eslint runs React Compiler rules: use `sharedValue.get()/.set()`, and do not read refs during render.
 - `adjustsFontSizeToFit` does nothing on web, so long amounts look truncated in the browser at 320px but shrink on Android.
 - Screenshots from browser checks land in `.playwright-mcp/` (git-ignored).
+
+- The repo is github.com/Varun2024/Pennary, branch `main`. Its first seven commits are backdated (29 Nov to 5 Dec 2026) at the owner's request.
+- The template's MIT licence file (copyright Expo) was removed. The project has no licence yet; that is the owner's call.
 
 ## Owner preferences seen
 

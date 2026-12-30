@@ -1,7 +1,9 @@
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useStore } from '@/data/store';
+import { exportBackup, exportCsv, pickBackupText } from '@/features/backupFiles';
 import { formatINR } from '@/lib/money';
 import type { ThemePref } from '@/lib/types';
 import { radius, space } from '@/theme/tokens';
@@ -26,6 +28,25 @@ export default function Settings() {
   const categories = useStore((s) => s.categories);
   const setTheme = useStore((s) => s.setTheme);
   const setCategoryArchived = useStore((s) => s.setCategoryArchived);
+  const restore = useStore((s) => s.restore);
+  const notify = useUi((s) => s.notify);
+  const [restoreArmed, setRestoreArmed] = useState(false);
+  const [working, setWorking] = useState(false);
+
+  /** One file job at a time, so a second tap cannot start a second share or restore. */
+  const run = async (job: () => Promise<unknown>, done?: string) => {
+    if (working) return;
+    setWorking(true);
+    await attempt(job, done);
+    setWorking(false);
+  };
+
+  const restoreFromFile = async () => {
+    const text = await pickBackupText();
+    if (text === null) return;
+    await restore(text);
+    notify('Backup restored');
+  };
 
   return (
     <Screen>
@@ -87,8 +108,28 @@ export default function Settings() {
         <Text variant="heading">Your data</Text>
         <Text color="inkSoft">
           Everything you log is stored on this phone and nowhere else. Pennary has no account, no server and works without internet.
-          Uninstalling the app deletes it, and backup is not built yet.
+          Uninstalling the app deletes it, so save a backup file somewhere safe now and then.
         </Text>
+        <Button label="Save a backup file" kind="quiet" disabled={working} onPress={() => void run(exportBackup)} />
+        <Button label="Export expenses as a spreadsheet (CSV)" kind="quiet" disabled={working} onPress={() => void run(exportCsv)} />
+        <Button
+          label={restoreArmed ? 'Tap again to choose a backup file' : 'Restore from a backup file'}
+          kind="danger"
+          disabled={working}
+          onPress={() => {
+            if (!restoreArmed) {
+              setRestoreArmed(true);
+              return;
+            }
+            setRestoreArmed(false);
+            void run(restoreFromFile);
+          }}
+        />
+        {restoreArmed ? (
+          <Text variant="caption" color="bad" accessibilityLiveRegion="polite">
+            Restoring replaces everything on this phone with the contents of the backup. Save a backup of today first if you might want it.
+          </Text>
+        ) : null}
       </View>
     </Screen>
   );

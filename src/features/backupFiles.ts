@@ -1,0 +1,46 @@
+import { getDocumentAsync } from 'expo-document-picker';
+import { File, Paths } from 'expo-file-system';
+import { isAvailableAsync, shareAsync } from 'expo-sharing';
+
+import { loadAll } from '@/data/db';
+import { MAX_BACKUP_BYTES, toBackup, toCsv } from '@/lib/backup';
+import { todayKey } from '@/lib/dates';
+
+/** Writes text to a temporary file and hands it to the phone's share sheet (Drive, email, Files). */
+async function shareText(name: string, text: string, mimeType: string, dialogTitle: string): Promise<void> {
+  if (!(await isAvailableAsync())) throw new Error('Sharing files is not available on this device.');
+  const file = new File(Paths.cache, name);
+  if (file.exists) file.delete();
+  file.create();
+  await file.write(text);
+  await shareAsync(file.uri, { mimeType, dialogTitle });
+}
+
+/** Everything in the database, read fresh so the file matches what is saved, not what is on screen. */
+export async function exportBackup(): Promise<void> {
+  const data = await loadAll();
+  await shareText(
+    `pennary-backup-${todayKey()}.json`,
+    toBackup(data, new Date().toISOString()),
+    'application/json',
+    'Save your Pennary backup',
+  );
+}
+
+export async function exportCsv(): Promise<void> {
+  const data = await loadAll();
+  if (data.txs.length === 0) throw new Error('There are no expenses to export yet.');
+  await shareText(`pennary-expenses-${todayKey()}.csv`, toCsv(data.txs, data.categories), 'text/csv', 'Export your expenses');
+}
+
+/** Lets the person choose a backup file. Returns its text, or null if they backed out. */
+export async function pickBackupText(): Promise<string | null> {
+  const picked = await getDocumentAsync({ type: ['application/json', 'text/plain', '*/*'], copyToCacheDirectory: true, multiple: false });
+  if (picked.canceled) return null;
+  const asset = picked.assets[0];
+  if (!asset) return null;
+  if (asset.size !== undefined && asset.size > MAX_BACKUP_BYTES) throw new Error('That file is too large to be a Pennary backup.');
+  const text = await new File(asset.uri).text();
+  if (text.length > MAX_BACKUP_BYTES) throw new Error('That file is too large to be a Pennary backup.');
+  return text;
+}
