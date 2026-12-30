@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useStore } from '@/data/store';
 import { Intro } from '@/features/Intro';
+import { LockGate } from '@/features/lock';
 import { syncReminders } from '@/features/reminders';
 import { SheetHost } from '@/features/sheets';
 import { Welcome } from '@/features/Welcome';
@@ -29,6 +30,8 @@ export default function RootLayout() {
   const showWelcome = useStore((s) => !s.settings.welcomed && s.txs.length === 0 && s.settings.budget === 0);
   const bills = useStore((s) => s.bills);
   const remindersOn = useStore((s) => s.settings.reminders);
+  const lockOn = useStore((s) => s.settings.lock);
+  const locked = useUi((s) => s.locked);
   const notify = useUi((s) => s.notify);
   const [introDone, setIntroDone] = useState(false);
   const endIntro = useCallback(() => setIntroDone(true), []);
@@ -69,12 +72,13 @@ export default function RootLayout() {
     body = (
       <>
         {/* TalkBack must not reach the screen behind an open sheet. */}
-        <View style={{ flex: 1 }} importantForAccessibility={sheetOpen || showWelcome ? 'no-hide-descendants' : 'auto'}>
+        <View style={{ flex: 1 }} importantForAccessibility={sheetOpen || showWelcome || locked ? 'no-hide-descendants' : 'auto'}>
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.bg }, animation: 'slide_from_right' }} />
         </View>
         {showWelcome ? <Welcome /> : null}
         <NoticeHost />
         <SheetHost />
+        {lockOn ? <LockGate /> : null}
       </>
     );
   }

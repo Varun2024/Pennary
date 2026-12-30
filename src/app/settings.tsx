@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { useStore } from '@/data/store';
 import { exportBackup, exportCsv, pickBackupText } from '@/features/backupFiles';
+import { turnOffLock, turnOnLock } from '@/features/lock';
 import { turnOffReminders, turnOnReminders } from '@/features/reminders';
 import { formatINR } from '@/lib/money';
 import type { ThemePref } from '@/lib/types';
@@ -89,6 +90,17 @@ export default function Settings() {
         <View style={styles.wrap}>
           <Chip label="On" selected={settings.reminders} onPress={() => void attempt(turnOnReminders)} />
           <Chip label="Off" selected={!settings.reminders} onPress={() => void attempt(turnOffReminders)} />
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text variant="heading">App lock</Text>
+        <Text variant="caption" color="inkSoft">
+          Ask for your fingerprint, face or phone screen lock when Pennary opens, and after it has been closed for half a minute.
+        </Text>
+        <View style={styles.wrap}>
+          <Chip label="On" selected={settings.lock} onPress={() => void (settings.lock ? undefined : attempt(turnOnLock, 'App lock is on'))} />
+          <Chip label="Off" selected={!settings.lock} onPress={() => void (settings.lock ? attempt(turnOffLock, 'App lock is off') : undefined)} />
         </View>
       </View>
 

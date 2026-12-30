@@ -21,6 +21,8 @@ export type Settings = {
   welcomed: boolean;
   /** Bill reminders are switched on. Off until the person grants notification permission. */
   reminders: boolean;
+  /** The app asks for the phone's fingerprint or screen lock before opening. */
+  lock: boolean;
 };
 
 type Status = 'loading' | 'ready' | 'error';
@@ -57,12 +59,13 @@ type State = {
   setTheme: (theme: ThemePref) => Promise<void>;
   setWelcomed: () => Promise<void>;
   setReminders: (on: boolean) => Promise<void>;
+  setLock: (on: boolean) => Promise<void>;
   /** Replaces all data with a backup file's contents. Throws, changing nothing, if the file is not valid. */
   restore: (backupText: string) => Promise<void>;
   recordGame: (score: number) => Promise<void>;
 };
 
-const DEFAULT_SETTINGS: Settings = { budget: 0, theme: 'system', gameBest: 0, gameLastDay: '', gameLastScore: 0, welcomed: false, reminders: false };
+const DEFAULT_SETTINGS: Settings = { budget: 0, theme: 'system', gameBest: 0, gameLastDay: '', gameLastScore: 0, welcomed: false, reminders: false, lock: false };
 
 function parseSettings(raw: Record<string, string>): Settings {
   const int = (key: string) => {
@@ -78,6 +81,7 @@ function parseSettings(raw: Record<string, string>): Settings {
     gameLastScore: int('gameLastScore'),
     welcomed: raw.welcomed === '1',
     reminders: raw.reminders === '1',
+    lock: raw.lock === '1',
   };
 }
 
@@ -293,9 +297,16 @@ export const useStore = create<State>((set, get) => {
       set((s) => ({ settings: { ...s.settings, reminders: on } }));
     },
 
+    setLock: async (on) => {
+      await db.putSettings({ lock: on ? '1' : '0' });
+      set((s) => ({ settings: { ...s.settings, lock: on } }));
+    },
+
     restore: async (backupText) => {
       const data = parseBackup(backupText);
-      await db.replaceAll(data);
+      // The app lock belongs to this phone, not to the backup: a restore neither removes it nor adds one.
+      const settings = { ...data.settings, lock: get().settings.lock ? '1' : '0' };
+      await db.replaceAll({ ...data, settings });
       await get().load();
       if (get().status === 'error') throw new Error(get().error ?? 'The restored data could not be opened.');
     },

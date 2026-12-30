@@ -17,6 +17,9 @@ type Notice = { id: number; text: string; tone: 'info' | 'bad' };
 type UiState = {
   sheet: SheetState | null;
   notice: Notice | null;
+  /** The app lock is covering the screen. */
+  locked: boolean;
+  setLocked: (locked: boolean) => void;
   openSheet: (sheet: SheetState) => void;
   closeSheet: () => void;
   notify: (text: string, tone?: Notice['tone']) => void;
@@ -28,6 +31,8 @@ let noticeId = 0;
 export const useUi = create<UiState>((set) => ({
   sheet: null,
   notice: null,
+  locked: false,
+  setLocked: (locked) => set({ locked }),
   openSheet: (sheet) => set({ sheet }),
   closeSheet: () => set({ sheet: null }),
   notify: (text, tone = 'info') => set({ notice: { id: ++noticeId, text, tone } }),

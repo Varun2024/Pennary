@@ -20,7 +20,7 @@ All of MVP in `PLAN.md`. Routes in `src/app`, design system in `src/ui`, forms i
 
 ## Not built
 
-Everything unchecked in `phases.md`. Notably: no SMS capture, no app lock. Backup, export, restore and bill reminders exist but are untested on a phone.
+Everything unchecked in `phases.md`. Notably: no SMS capture. The app lock is built but untested on a phone. Backup, export, restore and bill reminders exist but are untested on a phone.
 
 ## Gotchas
 

@@ -63,4 +63,5 @@ src/lib        pure logic + lib.test.ts
 - Not verified on a phone: sharing a file, picking a file, and a full restore. Browser checks covered the database upgrade, the payment undo and the Settings controls.
 - Bill reminders: local notifications at 9:00 the day before and on the due day, rebuilt whenever bills change and on launch. Off until switched on in Settings or Bills, which asks for permission. 64 tests cover the planning; the notifications themselves have not been seen on a phone.
 - Per-category monthly limits (schema v3 adds `categories.budget`): set from Settings or by tapping a category in Insights. The add-expense sheet shows what is left, Insights bars measure the limit, and Penn warns at four fifths and when a limit is passed. 69 tests.
-- Still to check on the phone: fonts, safe areas, haptics, back button, backup and restore, a reminder arriving.
+- App lock: uses the phone's own fingerprint, face or screen lock (no separate PIN is stored). Asks at launch and after 30 seconds in the background. If the phone's lock is removed the app lock turns itself off rather than locking the owner out. A restore keeps this phone's lock setting. Not testable in a browser, so untested until run on the phone.
+- Still to check on the phone: fonts, safe areas, haptics, back button, backup and restore, a reminder arriving, the app lock.
