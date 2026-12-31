@@ -147,6 +147,21 @@ export default function Settings() {
       ) : null}
 
       <View style={styles.section}>
+        <Text variant="heading">Guide</Text>
+        <Pressy
+          label="What Pennary can do. See every feature and which ones you use"
+          sink={0.98}
+          onPress={() => router.push('/tour')}
+          style={[styles.row, { backgroundColor: theme.surface, borderColor: theme.line }]}
+        >
+          <View style={{ flex: 1 }}>
+            <Text variant="bodyStrong">What Pennary can do</Text>
+            <Text variant="caption" color="inkSoft">Every feature in one list, with the ones you use ticked off</Text>
+          </View>
+        </Pressy>
+      </View>
+
+      <View style={styles.section}>
         <Text variant="heading">Bank statement</Text>
         <Text variant="caption" color="inkSoft">The complete record. Import it now and then to catch anything you missed.</Text>
         <Pressy

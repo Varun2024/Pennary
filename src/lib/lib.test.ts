@@ -32,7 +32,7 @@ import { readSheet } from './sheet';
 import { isNewer, readRelease } from './update';
 import { parseCsv, parsePdfStatement, parseStatement, parseStatementAmount, parseStatementDate, parseStatementTable, unloggedRows } from './statement';
 import { listNames, parseFriends, parseRupees, splitShares } from './split';
-import { nextTip, type TipFacts } from './tips';
+import { featureTour, nextTip, type TipFacts } from './tips';
 import type { Tx } from './types';
 
 let nextId = 1;
@@ -870,7 +870,7 @@ describe('parseReceiptText', () => {
 });
 
 describe('nextTip', () => {
-  const fresh: TipFacts = { expenses: 0, hasBudget: false, bills: 0, goals: 0, limits: 0, hasIncome: false, remindersOn: false, backupOn: false, lockOn: false, canShare: true };
+  const fresh: TipFacts = { expenses: 0, hasBudget: false, bills: 0, goals: 0, limits: 0, hasIncome: false, remindersOn: false, backupOn: false, lockOn: false, splits: 0, played: false, canShare: true };
   const none = new Set<string>();
 
   test('offers the budget first, and nothing else until something is logged', () => {
@@ -880,15 +880,31 @@ describe('nextTip', () => {
   });
 
   test('skips features already in use and reminders marked as read', () => {
-    const using = { ...fresh, expenses: 5, hasBudget: true, bills: 2, limits: 1, goals: 1 };
+    const using = { ...fresh, expenses: 3, hasBudget: true, bills: 2, limits: 1, goals: 1, splits: 1 };
     expect(nextTip(using, new Set(['share']), '', '2026-12-31')?.id).toBe('income');
     expect(nextTip({ ...using, hasIncome: true }, new Set(['share']), '', '2026-12-31')?.id).toBe('reminders');
-    expect(nextTip({ ...using, hasIncome: true, remindersOn: true, backupOn: true, lockOn: true, canShare: false }, none, '', '2026-12-31')).toBeNull();
+    expect(nextTip({ ...using, hasIncome: true, remindersOn: true, backupOn: true, lockOn: true, played: true, canShare: false }, none, '', '2026-12-31')).toBeNull();
+  });
+
+  test('features that need some history wait for it, and phone-only ones stay off other devices', () => {
+    const settled = { ...fresh, hasBudget: true, bills: 2, limits: 1, goals: 1, splits: 1, hasIncome: true, remindersOn: true, backupOn: true, lockOn: true, played: true, canShare: false };
+    expect(nextTip({ ...settled, expenses: 5 }, none, '', '2026-12-31')?.id).toBe('import');
+    expect(nextTip({ ...settled, expenses: 12 }, new Set(['import']), '', '2026-12-31')?.id).toBe('recap');
+    expect(nextTip({ ...settled, expenses: 12, canShare: true }, new Set(['import', 'share']), '', '2026-12-31')?.id).toBe('widget');
   });
 
   test('shows nothing more on a day one was already marked as read', () => {
     expect(nextTip({ ...fresh, expenses: 2 }, new Set(['budget']), '2026-12-31', '2026-12-31')).toBeNull();
     expect(nextTip({ ...fresh, expenses: 2 }, new Set(['budget']), '2026-12-30', '2026-12-31')?.id).toBe('bills');
+  });
+
+  test('the guide lists every feature this device has, marked in use where that can be known', () => {
+    const tour = featureTour({ ...fresh, hasBudget: true, canShare: false });
+    expect(tour.some((item) => item.id === 'share' || item.id === 'widget')).toBe(false);
+    expect(tour.find((item) => item.id === 'budget')?.inUse).toBe(true);
+    expect(tour.find((item) => item.id === 'bills')?.inUse).toBe(false);
+    expect(tour.find((item) => item.id === 'import')?.inUse).toBeNull();
+    expect(featureTour(fresh)).toHaveLength(14);
   });
 });
 

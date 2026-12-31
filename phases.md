@@ -49,6 +49,7 @@ Needs Android Studio or cloud builds. The owner is not publishing on the Play St
 - [x] Unequal splits, and splitting when a friend paid (built 2026-12-31)
 - [x] Edit bills, categories and goals; optional income; drag-to-close sheets (built 2026-12-31)
 - [ ] Drag-to-dismiss sheets, shared-element transitions
+- [x] Interactive onboarding (requested by the owner, built 2026-12-31): replaces the Welcome screen. The person logs one real expense and sets a budget with the app's own keypad; every step can be skipped and nothing is saved until the last button. Checked in a browser, not yet on a phone
 
 ## Phase 5: launch website (requested by the owner, 2026-12-31)
 

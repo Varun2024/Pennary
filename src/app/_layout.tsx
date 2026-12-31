@@ -16,7 +16,7 @@ import { takeSharedPayment } from '@/features/sms';
 import { checkForUpdate } from '@/features/updater';
 import { SavedHost } from '@/features/Saved';
 import { SheetHost } from '@/features/sheets';
-import { Welcome } from '@/features/Welcome';
+import { Onboarding } from '@/features/Onboarding';
 import { startWidgetSync } from '@/features/widget';
 import { todayKey } from '@/lib/dates';
 import { space } from '@/theme/tokens';
@@ -106,7 +106,7 @@ export default function RootLayout() {
         <View style={{ flex: 1 }} importantForAccessibility={sheetOpen || showWelcome || locked ? 'no-hide-descendants' : 'auto'}>
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.bg }, animation: 'slide_from_right' }} />
         </View>
-        {showWelcome ? <Welcome /> : null}
+        {showWelcome ? <Onboarding /> : null}
         <NoticeHost />
         <SheetHost />
         <SavedHost />
