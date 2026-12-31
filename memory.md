@@ -47,6 +47,8 @@ Everything unchecked in `phases.md`. Notably: no SMS capture. The app lock is bu
 
 - Never declare READ_SMS, RECEIVE_SMS, a notification listener or an accessibility service in the sideloaded APK: Play Protect in India then refuses the install outright. Check `npx expo config --type introspect` before building.
 
+- To ship a JavaScript-only change to installed apps: `eas update --channel preview --environment preview --platform android --message "..." --non-interactive`. It reaches only installs whose app version matches `version` in app.json, so do not bump the version for an over-the-air change. It applies on the second launch after publishing.
+
 ## Owner preferences seen
 
 - Wants suggestions offered, then decisions made for them. Dislikes cheap copies of other apps.
