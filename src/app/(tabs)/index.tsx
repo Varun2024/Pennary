@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useStore } from '@/data/store';
 import { SmsSuggestions } from '@/features/SmsSuggestions';
@@ -11,6 +11,7 @@ import { checkedInDays, daySpend, monthSpend, safeToSpend, streak } from '@/lib/
 import { mascotSay } from '@/lib/mascot';
 import { formatINR, formatRupees } from '@/lib/money';
 import { noteForDay } from '@/lib/notes';
+import { nextTip, type TipId } from '@/lib/tips';
 import { radius, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 import { Icon } from '@/ui/Icon';
@@ -84,6 +85,8 @@ export default function Today() {
           <Text variant="bodyStrong">{penn.line}</Text>
         </View>
       </View>
+
+      <Reminder today={today} />
 
       <SmsSuggestions today={today} />
 
@@ -247,9 +250,66 @@ function Habit({ today }: { today: string }) {
   );
 }
 
-function Hero({ today }: { today: string }) {
+/**
+ * One reminder at a time about a part of Pennary not in use yet. "Got it" puts it away for
+ * good; setting the thing up makes it stop applying on its own.
+ */
+function Reminder({ today }: { today: string }) {
   const theme = useTheme();
   const openSheet = useUi((s) => s.openSheet);
+  const settings = useStore((s) => s.settings);
+  const expenses = useStore((s) => s.txs.length);
+  const bills = useStore((s) => s.bills.length);
+  const goals = useStore((s) => s.goals.length);
+  const limits = useStore((s) => s.categories.filter((category) => category.budget > 0).length);
+  const dismissTip = useStore((s) => s.dismissTip);
+
+  const tip = nextTip(
+    {
+      expenses,
+      bills,
+      goals,
+      limits,
+      hasBudget: settings.budget > 0,
+      hasIncome: settings.income > 0,
+      remindersOn: settings.reminders,
+      backupOn: settings.backupFolder !== '',
+      lockOn: settings.lock,
+      canShare: Platform.OS === 'android',
+    },
+    new Set(settings.dismissedTips),
+    settings.tipDay,
+    today,
+  );
+  if (!tip) return null;
+
+  const open: Record<TipId, () => void> = {
+    budget: () => openSheet({ kind: 'budget' }),
+    income: () => openSheet({ kind: 'income' }),
+    bills: () => router.navigate('/bills'),
+    goals: () => router.navigate('/goals'),
+    limits: () => router.navigate('/insights'),
+    reminders: () => router.push('/settings'),
+    backup: () => router.push('/settings'),
+    lock: () => router.push('/settings'),
+    share: () => undefined,
+  };
+
+  return (
+    <View style={[styles.card, styles.reminder, { backgroundColor: theme.surface, borderColor: theme.ink }]}>
+      <Text variant="label" color="inkSoft">Reminder</Text>
+      <Text variant="bodyStrong">{tip.title}</Text>
+      <Text color="inkSoft">{tip.body}</Text>
+      <View style={styles.reminderActions}>
+        {tip.action ? <Button label={tip.action} style={{ flex: 1 }} onPress={open[tip.id]} /> : null}
+        <Button label="Got it" kind="quiet" style={{ flex: 1 }} onPress={() => void attempt(() => dismissTip(tip.id, today))} />
+      </View>
+    </View>
+  );
+}
+
+function Hero({ today }: { today: string }) {
+  const theme = useTheme();
   const txs = useStore((s) => s.txs);
   const bills = useStore((s) => s.bills);
   const budget = useStore((s) => s.settings.budget);
@@ -287,11 +347,8 @@ function Hero({ today }: { today: string }) {
           <Stat label="Days left" value={String(safe.daysLeft)} narrow />
         </View>
       ) : (
-        <View style={{ gap: space.md }}>
-          <Text color={theme.heroSoft}>
-            Set a monthly budget and this card will tell you what you can spend each day, with your bills already held back.
-          </Text>
-          <Button label="Set monthly budget" onPress={() => openSheet({ kind: 'budget' })} />
+        <View style={styles.stub}>
+          <Stat label="Spent this month" value={formatRupees(monthSpend(txs, monthOf(today)))} />
         </View>
       )}
     </View>
@@ -325,6 +382,9 @@ const styles = StyleSheet.create({
   strip: { paddingHorizontal: space.xl, gap: space.md },
   billCard: { width: 148, padding: space.lg, borderRadius: radius.card, borderWidth: 1.5, gap: 4 },
   card: { padding: space.lg, borderRadius: radius.card, borderWidth: 1, gap: space.sm },
+  // A dashed edge sets a reminder apart from the lasting cards around it.
+  reminder: { marginTop: space.lg, borderStyle: 'dashed', borderWidth: 1.5 },
+  reminderActions: { flexDirection: 'row', gap: space.sm, marginTop: space.xs },
   habit: { marginTop: space.xxl, padding: space.xl, borderRadius: radius.card, gap: space.md },
   habitHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   habitAction: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44, alignSelf: 'flex-start', paddingRight: space.lg },

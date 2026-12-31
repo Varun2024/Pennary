@@ -58,12 +58,12 @@ export default function RootLayout() {
     syncReminders(bills, remindersOn).catch(() => notify('Bill reminders could not be updated.', 'bad'));
   }, [status, bills, remindersOn, notify]);
 
-  // Text shared to Pennary from another app (a payment receipt, say) opens the add sheet filled in.
+  // A payment shared to Pennary from another app, as text or a receipt image, opens the add sheet filled in.
   const openSheet = useUi((s) => s.openSheet);
   useEffect(() => {
     if (status !== 'ready') return;
-    const check = () => {
-      const shared = takeSharedPayment();
+    const check = async () => {
+      const shared = await takeSharedPayment();
       if (!shared) return;
       if (!shared.payment) {
         notify('Pennary could not find a payment amount in what you shared.', 'bad');
@@ -71,9 +71,9 @@ export default function RootLayout() {
       }
       openSheet({ kind: 'expense', prefill: { amount: shared.payment.amount, note: shared.payment.merchant, day: todayKey(), smsId: '' } });
     };
-    check();
+    void check();
     const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') check();
+      if (state === 'active') void check();
     });
     return () => subscription.remove();
   }, [status, notify, openSheet]);

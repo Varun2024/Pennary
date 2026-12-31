@@ -44,6 +44,44 @@ export function parseBankSms(body: string): SmsPayment | null {
   return { amount, merchant };
 }
 
+const RECEIPT_NOT_PAID = /\b(failed|declined|unsuccessful|received from|requested)\b/i;
+const RECEIPT_PAYEE = /^(?:paid to|sent to|to)\b\s*:?\s*(.*)$/i;
+// A line holding only a figure, for when the rupee sign was not recognised. Capped at six
+// digits before the decimals so phone numbers and reference ids are not read as amounts.
+const BARE_AMOUNT = /^\D{0,2}?(\d{1,3}(?:,\d{2,3})*|\d{1,6})(\.\d{1,2})?$/;
+
+/**
+ * Reads the words recognised in a payment receipt screenshot, one line per line of the image.
+ * Text recognition is imperfect (the rupee sign is often misread), so like [parseBankSms] the
+ * result is only a suggestion for the person to confirm.
+ */
+export function parseReceiptText(body: string): SmsPayment | null {
+  const lines = body.split(/\r?\n/).map((line) => line.replace(/\s+/g, ' ').trim()).filter((line) => line !== '');
+  if (lines.length === 0 || RECEIPT_NOT_PAID.test(lines.join(' '))) return null;
+
+  let figure = lines.map((line) => AMOUNT.exec(line)?.[1]).find((found) => found !== undefined);
+  if (figure === undefined) {
+    const bare = lines.map((line) => BARE_AMOUNT.exec(line)).find((found) => found !== null);
+    if (bare?.[1]) figure = bare[1] + (bare[2] ?? '');
+  }
+  if (figure === undefined) return null;
+  const amount = toPaise(figure);
+  if (!isValidAmount(amount)) return null;
+
+  let merchant = '';
+  for (const [index, line] of lines.entries()) {
+    const found = RECEIPT_PAYEE.exec(line);
+    if (!found) continue;
+    // "Paid to" is often a label on its own line with the name on the next one.
+    const name = found[1] !== '' ? found[1] : lines[index + 1];
+    if (name !== undefined && !AMOUNT.test(name) && !BARE_AMOUNT.test(name)) {
+      merchant = name.slice(0, 40).trim();
+      break;
+    }
+  }
+  return { amount, merchant };
+}
+
 export type FoundPayment = { id: string; amount: number; merchant: string; day: string };
 
 /**

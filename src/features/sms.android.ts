@@ -2,7 +2,7 @@ import { PermissionsAndroid } from 'react-native';
 
 import { useStore } from '@/data/store';
 import { dayKey } from '@/lib/dates';
-import { mergePayments, parseBankSms, type FoundPayment, type SmsPayment } from '@/lib/sms';
+import { mergePayments, parseBankSms, parseReceiptText, type FoundPayment, type SmsPayment } from '@/lib/sms';
 
 import { PayFeed } from '../../modules/pay-feed';
 import { SENSITIVE_SOURCES } from './sources';
@@ -77,14 +77,21 @@ export async function scanPayments(): Promise<SmsSuggestion[]> {
     .slice(0, MAX_SUGGESTIONS);
 }
 
-export function takeSharedPayment(): { text: string; payment: SmsPayment | null } | null {
+/**
+ * A payment shared to Pennary from another app: as text, or as a receipt image whose words are
+ * read on this phone. Null when nothing was shared.
+ */
+export async function takeSharedPayment(): Promise<{ payment: SmsPayment | null } | null> {
   if (!PayFeed) return null;
   let text: string | null = null;
+  let imageText: string | null = null;
   try {
     text = PayFeed.takeSharedText();
+    imageText = await PayFeed.readSharedImage();
   } catch {
-    return null;
+    // Something was shared but could not be read; say so instead of doing nothing.
+    return { payment: null };
   }
-  if (text === null || text.trim() === '') return null;
-  return { text, payment: parseBankSms(text) };
+  if ((text ?? '').trim() === '' && imageText === null) return null;
+  return { payment: (text ? parseBankSms(text) : null) ?? (imageText ? parseReceiptText(imageText) : null) };
 }

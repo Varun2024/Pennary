@@ -27,9 +27,10 @@ import { NOTES, noteForDay } from './notes';
 import { monthRecap } from './recap';
 import { planReminders } from './reminders';
 import { findRepeats, repeatKey } from './repeats';
-import { mergePayments, parseBankSms } from './sms';
+import { mergePayments, parseBankSms, parseReceiptText } from './sms';
 import { parseCsv, parseStatement, parseStatementAmount, parseStatementDate, unloggedRows } from './statement';
 import { listNames, parseFriends, parseRupees, splitShares } from './split';
+import { nextTip, type TipFacts } from './tips';
 import type { Tx } from './types';
 
 let nextId = 1;
@@ -572,7 +573,7 @@ describe('regular payments', () => {
 
   test('suggests a note and amount seen in two recent months, due a month after the last one', () => {
     const found = findRepeats([sub('2026-11-12'), sub('2026-12-12')], [], none, '2026-12-20');
-    expect(found).toEqual([{ key: 'netflix|19900', name: 'Netflix', amount: 199_00, categoryId: 8, months: 2, nextDue: '2027-01-12' }]);
+    expect(found).toEqual([{ key: 'netflix|19900', name: 'Netflix', amount: 199_00, categoryId: 8, months: 2, nextDue: '2027-01-12', known: false }]);
   });
 
   test('ignores one-offs, changed amounts, blank notes and patterns that stopped', () => {
@@ -587,6 +588,18 @@ describe('regular payments', () => {
     expect(findRepeats(txs, [{ name: 'netflix' }], none, '2026-12-20')).toEqual([]);
     expect(findRepeats(txs.map((t) => ({ ...t, billId: 3 })), [], none, '2026-12-20')).toEqual([]);
     expect(findRepeats(txs, [], new Set([repeatKey('Netflix', 199_00)]), '2026-12-20')).toEqual([]);
+  });
+
+  test('suggests a recharge or utility from one payment, whatever the amount, until dismissed', () => {
+    const txs = [sub('2026-11-03', 'BESCOM electricity', 1_420), sub('2026-12-04', 'BESCOM electricity', 1_610), sub('2026-12-10', 'Airtel recharge', 299)];
+    const found = findRepeats(txs, [], none, '2026-12-20');
+    expect(found.map((r) => [r.name, r.amount, r.months, r.nextDue, r.known])).toEqual([
+      ['BESCOM electricity', 1_610_00, 2, '2027-01-04', true],
+      ['Airtel recharge', 299_00, 1, '2027-01-10', true],
+    ]);
+    const dismissed = new Set([repeatKey('BESCOM electricity', 0)]);
+    expect(findRepeats(txs, [{ name: 'airtel recharge' }], dismissed, '2026-12-20')).toEqual([]);
+    expect(findRepeats([sub('2026-12-10', 'Violin strings', 299)], [], none, '2026-12-20')).toEqual([]);
   });
 
   test('the suggested due date is never in the past', () => {
@@ -826,5 +839,53 @@ describe('statement import', () => {
       { day: '2026-12-31', amount: 99_00, description: 'c' },
     ];
     expect(unloggedRows(rows, [tx('2026-12-30', 450)]).map((r) => r.description)).toEqual(['b', 'c']);
+  });
+});
+
+describe('parseReceiptText', () => {
+  test('reads the amount and payee from a receipt with the name on the same line', () => {
+    expect(parseReceiptText('To Ramesh Kumar\n₹250\nCompleted\n31 Dec 2026, 9:14 am\nUPI transaction ID\n636512345678')).toEqual({ amount: 250_00, merchant: 'Ramesh Kumar' });
+  });
+
+  test('takes the payee from the line after a "Paid to" label', () => {
+    expect(parseReceiptText('Transaction Successful\nPaid to\nSwiggy Limited\n₹1,450.50\nTransaction ID\nT2612310914')).toEqual({ amount: 1_450_50, merchant: 'Swiggy Limited' });
+  });
+
+  test('falls back to a line holding only a figure when the rupee sign is not recognised', () => {
+    expect(parseReceiptText('Paid Successfully\n120\nTo: Chai Point\n9876543210\nRef 636512345678')).toEqual({ amount: 120_00, merchant: 'Chai Point' });
+  });
+
+  test('returns the amount with no payee when the receipt names none', () => {
+    expect(parseReceiptText('Payment done\nRs. 80')).toEqual({ amount: 80_00, merchant: '' });
+  });
+
+  test('returns null for failed payments, money received and images with no amount', () => {
+    expect(parseReceiptText('Payment failed\n₹250\nTo Ramesh')).toBeNull();
+    expect(parseReceiptText('₹500\nReceived from Asha')).toBeNull();
+    expect(parseReceiptText('Good morning\nSee you at 9876543210')).toBeNull();
+    expect(parseReceiptText('')).toBeNull();
+  });
+});
+
+describe('nextTip', () => {
+  const fresh: TipFacts = { expenses: 0, hasBudget: false, bills: 0, goals: 0, limits: 0, hasIncome: false, remindersOn: false, backupOn: false, lockOn: false, canShare: true };
+  const none = new Set<string>();
+
+  test('offers the budget first, and nothing else until something is logged', () => {
+    expect(nextTip(fresh, none, '', '2026-12-31')?.id).toBe('budget');
+    expect(nextTip(fresh, new Set(['budget']), '', '2026-12-31')).toBeNull();
+    expect(nextTip({ ...fresh, expenses: 2 }, new Set(['budget']), '', '2026-12-31')?.id).toBe('bills');
+  });
+
+  test('skips features already in use and reminders marked as read', () => {
+    const using = { ...fresh, expenses: 5, hasBudget: true, bills: 2, limits: 1, goals: 1 };
+    expect(nextTip(using, new Set(['share']), '', '2026-12-31')?.id).toBe('income');
+    expect(nextTip({ ...using, hasIncome: true }, new Set(['share']), '', '2026-12-31')?.id).toBe('reminders');
+    expect(nextTip({ ...using, hasIncome: true, remindersOn: true, backupOn: true, lockOn: true, canShare: false }, none, '', '2026-12-31')).toBeNull();
+  });
+
+  test('shows nothing more on a day one was already marked as read', () => {
+    expect(nextTip({ ...fresh, expenses: 2 }, new Set(['budget']), '2026-12-31', '2026-12-31')).toBeNull();
+    expect(nextTip({ ...fresh, expenses: 2 }, new Set(['budget']), '2026-12-30', '2026-12-31')?.id).toBe('bills');
   });
 });

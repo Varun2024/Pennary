@@ -31,7 +31,7 @@ export function Suggestions({ today }: { today: string }) {
             <View style={{ flex: 1 }}>
               <Text variant="bodyStrong" numberOfLines={1}>{repeat.name}</Text>
               <Text variant="caption" color="inkSoft">
-                Same amount in {repeat.months} of the last 4 months. Next around {shortDate(repeat.nextDue)}.
+                {repeat.known ? 'Looks like a bill by its name.' : `Same amount in ${repeat.months} of the last 4 months.`} Next around {shortDate(repeat.nextDue)}.
               </Text>
             </View>
             <Text variant="heading" tabular>{formatINR(repeat.amount)}</Text>
@@ -48,7 +48,7 @@ export function Suggestions({ today }: { today: string }) {
                 )
               }
             />
-            <Button label="Not a bill" kind="danger" style={styles.action} onPress={() => void attempt(() => dismissRepeat(repeat.name, repeat.amount))} />
+            <Button label="Not a bill" kind="danger" style={styles.action} onPress={() => void attempt(() => dismissRepeat(repeat.name, repeat.known ? 0 : repeat.amount))} />
           </View>
         </View>
       ))}

@@ -13,3 +13,8 @@ android {
     versionName '1.0.0'
   }
 }
+
+dependencies {
+  // On-device text recognition with the model bundled in the app, so it works offline.
+  implementation 'com.google.mlkit:text-recognition:16.0.1'
+}

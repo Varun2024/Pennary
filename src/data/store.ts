@@ -32,6 +32,9 @@ export type Settings = {
   guessBest: number;
   /** Regular-payment suggestions the person said are not bills. */
   dismissedRepeats: string[];
+  /** Home-screen reminders the person marked "Got it", and the day of the latest one. */
+  dismissedTips: string[];
+  tipDay: string;
   /** Folder outside the app where a backup file is kept up to date. Empty when automatic backup is off. */
   backupFolder: string;
   /** When the automatic backup was last written, as an ISO time. */
@@ -94,6 +97,7 @@ type State = {
   setSmsOn: (on: boolean) => Promise<void>;
   markSmsSeen: (id: string) => Promise<void>;
   markHabitRead: (day: string) => Promise<void>;
+  dismissTip: (id: string, day: string) => Promise<void>;
   /** Replaces all data with a backup file's contents. Throws, changing nothing, if the file is not valid. */
   restore: (backupText: string) => Promise<void>;
   setBackupFolder: (uri: string) => Promise<void>;
@@ -103,7 +107,7 @@ type State = {
   recordGame: (score: number) => Promise<void>;
 };
 
-const DEFAULT_SETTINGS: Settings = { budget: 0, income: 0, theme: 'system', gameBest: 0, gameLastDay: '', gameLastScore: 0, welcomed: false, reminders: false, lock: false, habitDay: '', guessBest: 0, dismissedRepeats: [], backupFolder: '', backupSavedAt: '', smsOn: false };
+const DEFAULT_SETTINGS: Settings = { budget: 0, income: 0, theme: 'system', gameBest: 0, gameLastDay: '', gameLastScore: 0, welcomed: false, reminders: false, lock: false, habitDay: '', guessBest: 0, dismissedRepeats: [], dismissedTips: [], tipDay: '', backupFolder: '', backupSavedAt: '', smsOn: false };
 
 /** Settings tied to this phone rather than to the diary, kept through a restore. */
 function deviceSettings(settings: Settings): Record<string, string> {
@@ -148,6 +152,8 @@ function parseSettings(raw: Record<string, string>): Settings {
     habitDay: raw.habitDay && isDayKey(raw.habitDay) ? raw.habitDay : '',
     guessBest: int('guessBest'),
     dismissedRepeats: parseKeys(raw.dismissedRepeats),
+    dismissedTips: parseKeys(raw.dismissedTips),
+    tipDay: raw.tipDay && isDayKey(raw.tipDay) ? raw.tipDay : '',
     backupFolder: raw.backupFolder ?? '',
     backupSavedAt: raw.backupSavedAt ?? '',
     smsOn: raw.smsOn === '1',
@@ -463,6 +469,12 @@ export const useStore = create<State>((set, get) => {
     setReminders: async (on) => {
       await db.putSettings({ reminders: on ? '1' : '0' });
       set((s) => ({ settings: { ...s.settings, reminders: on } }));
+    },
+
+    dismissTip: async (id, day) => {
+      const dismissedTips = [...new Set([...get().settings.dismissedTips, id])];
+      await db.putSettings({ dismissedTips: JSON.stringify(dismissedTips), tipDay: day });
+      set((s) => ({ settings: { ...s.settings, dismissedTips, tipDay: day } }));
     },
 
     markHabitRead: async (day) => {

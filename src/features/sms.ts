@@ -27,7 +27,7 @@ export function openNotificationAccess(): void {
   throw new Error('Payment notifications need the installed Android app.');
 }
 
-/** A payment in text shared to Pennary from another app, if there is one waiting. */
-export function takeSharedPayment(): { text: string; payment: SmsPayment | null } | null {
+/** A payment shared to Pennary from another app, as text or a receipt image, if one is waiting. */
+export async function takeSharedPayment(): Promise<{ payment: SmsPayment | null } | null> {
   return null;
 }

@@ -2,7 +2,12 @@ package expo.modules.payfeed
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -16,13 +21,18 @@ class PayFeedModule : Module() {
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
   private var sharedText: String? = null
+  private var sharedImage: Uri? = null
 
-  /** Takes the text out of a "share" intent once, so the same share is never handled twice. */
+  /** Takes the text and image out of a "share" intent once, so the same share is never handled twice. */
   private fun capture(intent: Intent?) {
     if (intent == null || intent.action != Intent.ACTION_SEND) return
-    val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
-    sharedText = text.take(2000)
+    intent.getStringExtra(Intent.EXTRA_TEXT)?.let { sharedText = it.take(2000) }
+    if (intent.type?.startsWith("image/") == true) {
+      @Suppress("DEPRECATION")
+      intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let { sharedImage = it }
+    }
     intent.removeExtra(Intent.EXTRA_TEXT)
+    intent.removeExtra(Intent.EXTRA_STREAM)
   }
 
   override fun definition() = ModuleDefinition {
@@ -38,6 +48,20 @@ class PayFeedModule : Module() {
       val text = sharedText
       sharedText = null
       text
+    }
+
+    // The words in an image shared to Pennary since the last call, or null when there is none.
+    // Recognition runs on this phone; the image is not kept or sent anywhere.
+    AsyncFunction("readSharedImage") {
+      capture(appContext.currentActivity?.intent)
+      val uri = sharedImage ?: return@AsyncFunction null
+      sharedImage = null
+      val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+      try {
+        Tasks.await(recognizer.process(InputImage.fromFilePath(context, uri))).text.take(4000)
+      } finally {
+        recognizer.close()
+      }
     }
 
     // Whether the person has switched on notification access for Pennary.

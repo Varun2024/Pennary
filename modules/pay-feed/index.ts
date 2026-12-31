@@ -4,6 +4,7 @@ export type NotedPayment = { id: string; body: string; date: number };
 
 type PayFeedNative = {
   takeSharedText(): string | null;
+  readSharedImage(): Promise<string | null>;
   isListening(): boolean;
   openListenerSettings(): void;
   readNotifications(): NotedPayment[];
