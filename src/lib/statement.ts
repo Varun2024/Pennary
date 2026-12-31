@@ -5,7 +5,7 @@ import type { Tx } from './types';
 export type StatementRow = { day: string; amount: number; description: string };
 export type Statement = { rows: StatementRow[]; /** Lines that looked like entries but could not be read. */ skipped: number };
 
-export const MAX_STATEMENT_BYTES = 5 * 1024 * 1024;
+export const MAX_STATEMENT_BYTES = 10 * 1024 * 1024;
 const MAX_ROWS = 5_000;
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
@@ -74,12 +74,16 @@ export function parseStatementAmount(text: string): number | null {
 const find = (header: readonly string[], pattern: RegExp) => header.findIndex((cell) => pattern.test(cell));
 
 /**
- * Reads the money-out lines of a bank statement saved as CSV. Banks lay their files out
+ * Reads the money-out lines of a bank statement saved as CSV or as a spreadsheet. Banks lay their files out
  * differently, so the columns are found by their headings: a date, a description, and either a
  * debit column, an amount with a debit/credit marker, or signed amounts. Money coming in is ignored.
  */
 export function parseStatement(text: string): Statement {
-  const table = parseCsv(text);
+  return parseStatementTable(parseCsv(text));
+}
+
+/** The same reading for a table already split into cells, which is what a spreadsheet gives. */
+export function parseStatementTable(table: readonly (readonly string[])[]): Statement {
   const headerIndex = table.slice(0, 40).findIndex((row) => {
     const cells = row.map((c) => c.toLowerCase());
     return find(cells, /date/) >= 0 && find(cells, /debit|withdraw|amount|\bdr\b/) >= 0;
@@ -136,6 +140,60 @@ export function parseStatement(text: string): Statement {
     }
   }
   return { rows, skipped };
+}
+
+const LINE_DATE = /^(?:\d{1,4}\s+)?(\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|\d{1,2}[-/ .][A-Za-z]{3,9}[-/ .,]+\d{2,4})(?=\s|$)(.*)$/;
+// Two decimals are required so reference numbers are not read as money; dates written with dots are excluded.
+const LINE_MONEY = /(?<![\d.,/-])(-?\d[\d,]*\.\d{2})(?![\d/-]|\.\d)\s*\(?(dr|cr)?\b\)?/gi;
+
+/**
+ * Reads the money-out lines from the text of a PDF statement. A PDF has no columns, only lines
+ * such as "01/12/26 UPI-CAFE 450.00 12,345.00", so a line is money out when the running balance
+ * (the last number) fell by an amount printed on that line, or when the amount is marked Dr.
+ */
+// ponytail: a description that wraps onto a second line keeps only its first line, and a line
+// with no balance and no Dr/Cr mark is skipped. Read word positions from the PDF if banks need more.
+export function parsePdfStatement(text: string): Statement {
+  type Entry = { day: string; description: string; values: { paise: number; mark: string }[] };
+  const entries: Entry[] = [];
+  let opening: number | null = null;
+  for (const raw of text.split(/\r?\n/).slice(0, MAX_ROWS * 4)) {
+    const line = raw.trim();
+    if (opening === null && entries.length === 0 && /opening balance|balance b\/f|brought forward/i.test(line)) {
+      opening = parseStatementAmount([...line.matchAll(LINE_MONEY)].at(-1)?.[1] ?? '');
+      continue;
+    }
+    const dated = LINE_DATE.exec(line);
+    const day = dated ? parseStatementDate(dated[1] ?? '') : null;
+    if (!dated || !day) continue;
+    const rest = dated[2] ?? '';
+    const money = [...rest.matchAll(LINE_MONEY)];
+    if (money.length === 0) continue;
+    const values = money.map((m) => ({ paise: Math.abs(parseStatementAmount(m[1] ?? '') ?? 0), mark: (m[2] ?? '').toLowerCase() }));
+    const description = rest.slice(0, money[0]?.index ?? 0).replace(/\s+/g, ' ').trim().slice(0, 80);
+    entries.push({ day, description, values });
+  }
+  if (entries.length === 0) throw new Error('No dated lines with amounts were found in that PDF. If it is a scanned statement, download a CSV or Excel version.');
+  // Some banks print the newest line first; the balance only adds up when read oldest first.
+  const newestFirst = (entries[0]?.day ?? '') > (entries.at(-1)?.day ?? '');
+  const ordered = newestFirst ? [...entries].reverse() : entries;
+
+  const rows: StatementRow[] = [];
+  let skipped = 0;
+  let previous = newestFirst ? null : opening;
+  for (const entry of ordered) {
+    const others = entry.values.slice(0, -1);
+    const balance = entry.values.at(-1)?.paise ?? 0;
+    const fall = previous === null ? null : previous - balance;
+    const marked = (others.length > 0 ? others : entry.values).find((v) => v.mark !== '' && v.paise > 0);
+    let amount: number | null = null;
+    if (others.length > 0 && fall !== null && others.some((v) => v.paise === Math.abs(fall))) amount = fall > 0 ? fall : 0;
+    else if (marked) amount = marked.mark === 'dr' ? marked.paise : 0;
+    if (amount === null) skipped += 1;
+    else if (amount > 0 && isValidAmount(amount)) rows.push({ day: entry.day, amount, description: entry.description });
+    if (others.length > 0) previous = balance;
+  }
+  return { rows: newestFirst ? rows.reverse() : rows, skipped };
 }
 
 /**

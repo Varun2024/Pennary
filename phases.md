@@ -35,7 +35,7 @@ Trigger to advance: backup and restore proven on a second install.
 - [x] Payment-app notifications, share to Pennary, and CSV statement import (built 2026-12-31)
 - [ ] SMS and notification reading are switched off in the sideloaded APK (Play Protect blocks installs that declare them). They can only ship through the Play Store, with Google's permission review
 - [ ] Tune the parser against the owner's real bank messages and notifications
-- [ ] Statement import for PDF or Excel, if the owner's bank does not offer CSV
+- [x] Statement import for PDF (PDFBox on the phone, passwords supported) and Excel (SheetJS), built 2026-12-31 for 1.6.0. Not yet tried on the owner's real statements
 - [x] Home-screen widget for quick add and safe-to-spend (built 2026-12-31, needs a new APK to test)
 - [x] Subscription detection from repeating amounts (built 2026-12-31, needs no special build)
 

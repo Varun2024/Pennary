@@ -1,24 +1,40 @@
-import { getDocumentAsync } from 'expo-document-picker';
+import { getDocumentAsync, type DocumentPickerAsset } from 'expo-document-picker';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { describeError, useStore } from '@/data/store';
-import { readPickedText } from '@/features/backupFiles';
+import { readPickedBytes, readPickedText } from '@/features/backupFiles';
 import { CategoryPicker } from '@/features/parts';
 import { relativeDay, todayKey } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
-import { MAX_STATEMENT_BYTES, parseStatement, unloggedRows, type StatementRow } from '@/lib/statement';
+import { readSheet } from '@/lib/sheet';
+import { MAX_STATEMENT_BYTES, parsePdfStatement, parseStatement, parseStatementTable, unloggedRows, type Statement, type StatementRow } from '@/lib/statement';
 import { radius, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 import { Icon } from '@/ui/Icon';
-import { Button, Empty, InlineError, ScreenHeader } from '@/ui/kit';
+import { Button, Empty, Field, InlineError, ScreenHeader } from '@/ui/kit';
 import { Pressy } from '@/ui/Pressy';
 import { Screen } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
 import { useUi } from '@/ui/uiStore';
+import { PayFeed } from '../../modules/pay-feed';
 
 type Loaded = { rows: StatementRow[]; total: number; skipped: number; future: number };
+
+const PDF_LOCKED = 'PDF_PASSWORD';
+
+/** Reads a picked statement by its kind: PDF through the phone, Excel and CSV here. */
+async function readStatement(asset: DocumentPickerAsset, password: string): Promise<Statement> {
+  const name = asset.name.toLowerCase();
+  if (name.endsWith('.pdf') || asset.mimeType === 'application/pdf') {
+    if (asset.size !== undefined && asset.size > MAX_STATEMENT_BYTES) throw new Error('That file is too large to be a statement.');
+    if (!PayFeed?.readPdfText) throw new Error('PDF statements need the Pennary app on Android, version 1.6.0 or later. Excel and CSV work here.');
+    return parsePdfStatement(await PayFeed.readPdfText(asset.uri, password));
+  }
+  if (/\.xlsx?$/.test(name)) return parseStatementTable(readSheet(await readPickedBytes(asset, MAX_STATEMENT_BYTES, 'a statement')));
+  return parseStatement(await readPickedText(asset, MAX_STATEMENT_BYTES, 'a statement'));
+}
 
 export default function ImportStatement() {
   const theme = useTheme();
@@ -35,25 +51,48 @@ export default function ImportStatement() {
   const [categoryId, setCategoryId] = useState<number | null>(fallback?.id ?? null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A PDF that asked for its password. The password is used once to open the file and is not kept.
+  const [locked, setLocked] = useState<DocumentPickerAsset | null>(null);
+  const [password, setPassword] = useState('');
 
-  const choose = async () => {
+  const open = async (asset: DocumentPickerAsset, secret: string) => {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      const picked = await getDocumentAsync({ type: ['text/csv', 'text/comma-separated-values', 'text/plain', '*/*'], copyToCacheDirectory: true, multiple: false });
-      const asset = picked.canceled ? undefined : picked.assets[0];
-      if (!asset) return;
-      const statement = parseStatement(await readPickedText(asset, MAX_STATEMENT_BYTES, 'a statement'));
+      const statement = await readStatement(asset, secret);
+      setLocked(null);
+      setPassword('');
       // A statement cannot contain tomorrow's spending; such lines are date mix-ups and are left out.
       const dated = statement.rows.filter((row) => row.day <= today);
       setLoaded({ rows: unloggedRows(dated, txs), total: dated.length, skipped: statement.skipped, future: statement.rows.length - dated.length });
       setOff(new Set());
     } catch (failure: unknown) {
       setLoaded(null);
-      setError(describeError(failure));
+      if (describeError(failure).includes(PDF_LOCKED)) {
+        setError(locked ? 'That password did not open the file.' : null);
+        setLocked(asset);
+      } else {
+        setLocked(null);
+        setError(describeError(failure));
+      }
     } finally {
       setBusy(false);
+    }
+  };
+
+  const choose = async () => {
+    if (busy) return;
+    setError(null);
+    try {
+      const picked = await getDocumentAsync({ type: '*/*', copyToCacheDirectory: true, multiple: false });
+      const asset = picked.canceled ? undefined : picked.assets[0];
+      if (!asset) return;
+      setLocked(null);
+      setPassword('');
+      await open(asset, '');
+    } catch (failure: unknown) {
+      setError(describeError(failure));
     }
   };
 
@@ -88,15 +127,37 @@ export default function ImportStatement() {
     <Screen>
       <ScreenHeader title="Import a statement" onBack={leave} />
 
-      {!loaded ? (
+      {locked ? (
         <View style={{ gap: space.lg }}>
           <Text color="inkSoft">
-            Download your bank statement as a CSV file from your bank&apos;s app or website, then choose it here. Pennary reads the money-out lines,
+            {locked.name} is locked. Banks usually say what the password is in the email that carried the statement. It is used once to open the
+            file and is not saved.
+          </Text>
+          <Field
+            label="Statement password"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoFocus
+            onSubmitEditing={() => void open(locked, password)}
+          />
+          <InlineError text={error} />
+          <Button label={busy ? 'Opening' : 'Open statement'} disabled={busy || password === ''} onPress={() => void open(locked, password)} />
+          <Button label="Choose another file" kind="quiet" disabled={busy} onPress={() => void choose()} />
+        </View>
+      ) : !loaded ? (
+        <View style={{ gap: space.lg }}>
+          <Text color="inkSoft">
+            Download your bank statement from your bank&apos;s app, website or email, then choose it here. Pennary reads the money-out lines,
             leaves out any you have already logged, and lets you pick which to add. The file is read on this phone only.
           </Text>
-          <Text variant="caption" color="inkSoft">PDF and Excel statements are not supported yet. Most banks offer CSV under download or export options.</Text>
+          <Text variant="caption" color="inkSoft">
+            PDF, Excel and CSV all work. If your bank offers a choice, Excel or CSV reads most reliably. A scanned PDF cannot be read.
+          </Text>
           <InlineError text={error} />
-          <Button label={busy ? 'Reading' : 'Choose a CSV statement'} disabled={busy} onPress={() => void choose()} />
+          <Button label={busy ? 'Reading' : 'Choose a statement'} disabled={busy} onPress={() => void choose()} />
         </View>
       ) : loaded.rows.length === 0 ? (
         <View style={{ gap: space.lg }}>

@@ -41,7 +41,7 @@ A monthly budget is too long to hold in your head. Pennary turns it into one num
 | **Monthly recap** | A short story of each finished month. |
 | **Penn** | A receipt-shaped mascot whose mood and words come from your own numbers. |
 | **Habits and games** | A money habit each day, a logging streak, and two small games built from your own spending. |
-| **Fill the gaps** | Share a payment message or receipt screenshot to Pennary to log it in two taps, or import a bank statement to add everything you missed. |
+| **Fill the gaps** | Share a payment message or receipt screenshot to Pennary to log it in two taps, or import a bank statement (PDF, Excel or CSV) to add everything you missed. |
 | **Home-screen widget** | Today's figure at a glance, with a shortcut to add an expense. |
 
 ## Your data stays yours

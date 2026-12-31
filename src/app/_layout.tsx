@@ -13,6 +13,7 @@ import { Intro } from '@/features/Intro';
 import { LockGate } from '@/features/lock';
 import { syncReminders } from '@/features/reminders';
 import { takeSharedPayment } from '@/features/sms';
+import { checkForUpdate } from '@/features/updater';
 import { SavedHost } from '@/features/Saved';
 import { SheetHost } from '@/features/sheets';
 import { Welcome } from '@/features/Welcome';
@@ -79,6 +80,8 @@ export default function RootLayout() {
   }, [status, notify, openSheet]);
 
   useEffect(() => startAutoBackup(), []);
+  // A failed check at start is not worth interrupting anyone for; Settings has a button that reports it.
+  useEffect(() => void checkForUpdate().catch(() => undefined), []);
   useEffect(() => startWidgetSync(), []);
 
   // A font that fails to load must not lock anyone out of their data: system type is the fallback.

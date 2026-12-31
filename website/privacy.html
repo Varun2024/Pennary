@@ -33,7 +33,7 @@
 
     <main id="main" class="doc">
       <h1>Privacy policy</h1>
-      <p class="fineprint">Last updated 31 December 2026. This describes Pennary version 1.5.0 and this website.</p>
+      <p class="fineprint">Last updated 31 December 2026. This describes Pennary version 1.6.0 and this website.</p>
 
       <h2>The short version</h2>
       <p>
@@ -52,13 +52,19 @@
       <p>None of it is sent to the project, to advertisers or to analytics services. The app contains no ads and no tracking.</p>
 
       <h2>When the app goes online</h2>
-      <p>The app works without internet. It makes a network request in one case:</p>
+      <p>The app works without internet. It makes a network request in two cases:</p>
       <ul>
         <li>
           <strong>Checking for app updates.</strong> When it opens, Pennary asks Expo's update service whether a newer version
           of the app's code is available, and downloads it if so. That request carries technical details such as the app
           version and platform, and, like any internet request, your IP address reaches Expo's servers. It does not include
           anything you have logged.
+        </li>
+        <li>
+          <strong>Checking for a new version.</strong> When it opens, Pennary also asks GitHub whether a newer release of the
+          app has been published. If one has, the app offers to download it from GitHub and hand it to Android to install,
+          and nothing is installed until you agree. Your IP address reaches GitHub, as with any internet request. Nothing
+          you have logged is sent.
         </li>
       </ul>
 
@@ -83,7 +89,8 @@
           <strong>Fingerprint, face or screen lock:</strong> only if you turn on the app lock. Android does the checking and
           tells Pennary yes or no. Pennary never sees or stores your fingerprint, face or PIN.
         </li>
-        <li><strong>Files:</strong> only the folder or file you pick yourself when backing up, restoring or importing a bank statement. A statement is read on your phone and only the lines you choose are saved.</li>
+        <li><strong>Files:</strong> only the folder or file you pick yourself when backing up, restoring or importing a bank statement. A statement (PDF, Excel or CSV) is read on your phone and only the lines you choose are saved. A statement password is used once to open the file and is not kept.</li>
+        <li><strong>Installing apps:</strong> used only to install a new version of Pennary that you chose to download. Android asks you each time.</li>
         <li><strong>Shared text and receipts:</strong> if you share text or a receipt image to Pennary from another app, it is read once on your phone to find a payment amount and is not stored or sent anywhere.</li>
       </ul>
 

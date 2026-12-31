@@ -28,7 +28,9 @@ import { monthRecap } from './recap';
 import { planReminders } from './reminders';
 import { findRepeats, repeatKey } from './repeats';
 import { mergePayments, parseBankSms, parseReceiptText } from './sms';
-import { parseCsv, parseStatement, parseStatementAmount, parseStatementDate, unloggedRows } from './statement';
+import { readSheet } from './sheet';
+import { isNewer, readRelease } from './update';
+import { parseCsv, parsePdfStatement, parseStatement, parseStatementAmount, parseStatementDate, parseStatementTable, unloggedRows } from './statement';
 import { listNames, parseFriends, parseRupees, splitShares } from './split';
 import { nextTip, type TipFacts } from './tips';
 import type { Tx } from './types';
@@ -887,5 +889,86 @@ describe('nextTip', () => {
   test('shows nothing more on a day one was already marked as read', () => {
     expect(nextTip({ ...fresh, expenses: 2 }, new Set(['budget']), '2026-12-31', '2026-12-31')).toBeNull();
     expect(nextTip({ ...fresh, expenses: 2 }, new Set(['budget']), '2026-12-30', '2026-12-31')?.id).toBe('bills');
+  });
+});
+
+describe('PDF and Excel statements', () => {
+  test('a PDF line is money out when the balance falls by an amount on that line', () => {
+    const text = [
+      'Statement of account 01/12/2026 to 31/12/2026',
+      'Opening Balance 10,000.00',
+      '01/12/26 UPI-CAFE BLUE-123456 0000123456 01/12/26 450.00 9,550.00',
+      '02/12/26 NEFT SALARY ACME 0000999 02/12/26 50,000.00 59,550.00',
+      'continued narration line',
+      '03.12.2026 ATM WDL 2,000.00 0.00 57,550.00',
+      'Page 1 of 2',
+    ].join('\n');
+    expect(parsePdfStatement(text)).toEqual({
+      rows: [
+        { day: '2026-12-01', amount: 450_00, description: 'UPI-CAFE BLUE-123456 0000123456 01/12/26' },
+        { day: '2026-12-03', amount: 2_000_00, description: 'ATM WDL' },
+      ],
+      skipped: 0,
+    });
+  });
+
+  test('a PDF printed newest first is read oldest first, and the line with no earlier balance is counted as unread', () => {
+    const text = ['03 Dec 2026 Groceries 300.00 700.00', '02 Dec 2026 Refund 500.00 1,000.00', '01 Dec 2026 Tea 20.00 500.00'].join('\n');
+    expect(parsePdfStatement(text)).toEqual({ rows: [{ day: '2026-12-03', amount: 300_00, description: 'Groceries' }], skipped: 1 });
+  });
+
+  test('Dr and Cr marks decide when there is no balance to compare', () => {
+    const text = ['1 05-12-2026 Chemist 120.00 Dr', '2 06-12-2026 Interest 15.00 (Cr)', '3 07-12-2026 Unknown 80.00'].join('\n');
+    expect(parsePdfStatement(text)).toEqual({ rows: [{ day: '2026-12-05', amount: 120_00, description: 'Chemist' }], skipped: 1 });
+  });
+
+  test('a PDF with no dated amounts is refused', () => {
+    expect(() => parsePdfStatement('Dear customer\nThank you')).toThrow('No dated lines');
+  });
+
+  test('an Excel sheet is read as text, with date cells read as the day and not their month-first display', () => {
+    const XLSX = jest.requireActual<typeof import('xlsx')>('xlsx');
+    const sheet = XLSX.utils.aoa_to_sheet([
+      ['Account statement'],
+      ['Txn Date', 'Narration', 'Withdrawal Amt.', 'Deposit Amt.'],
+      [new Date(Date.UTC(2026, 11, 5)), 'Metro card', 120.5, ''],
+      ['06/12/2026', 'Salary', '', 50000],
+    ], { cellDates: false, UTC: true });
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, 'Sheet1');
+    const bytes = new Uint8Array(XLSX.write(book, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer);
+    const table = readSheet(bytes);
+    expect(table[2]).toEqual(['2026-12-05', 'Metro card', '120.5', '']);
+    expect(parseStatementTable(table).rows).toEqual([{ day: '2026-12-05', amount: 120_50, description: 'Metro card' }]);
+  });
+
+  test('a file that is not a spreadsheet is refused', () => {
+    expect(() => readSheet(new Uint8Array([0x50, 0x4b, 3, 4, 1, 2, 3]))).toThrow('could not be opened');
+  });
+});
+
+describe('app updates', () => {
+  const asset = { name: 'Pennary.apk', browser_download_url: 'https://github.com/Varun2024/Pennary/releases/download/v1.6.0/Pennary.apk', size: 150_000_000 };
+
+  test('versions are compared number by number, and anything malformed is never newer', () => {
+    expect(isNewer('1.6.0', '1.5.0')).toBe(true);
+    expect(isNewer('v1.10.0', '1.9.9')).toBe(true);
+    expect(isNewer('1.5.0', '1.5.0')).toBe(false);
+    expect(isNewer('1.4.9', '1.5.0')).toBe(false);
+    expect(isNewer('2.0', '1.5.0')).toBe(false);
+    expect(isNewer('1.6.0', '')).toBe(false);
+  });
+
+  test('the installable file is picked out of a release', () => {
+    expect(readRelease({ tag_name: 'v1.6.0', assets: [{ name: 'notes.txt' }, asset] })).toEqual({ version: '1.6.0', url: asset.browser_download_url, bytes: 150_000_000 });
+  });
+
+  test('pre-releases, other download hosts and malformed answers are refused', () => {
+    expect(readRelease({ tag_name: 'v1.6.0', prerelease: true, assets: [asset] })).toBeNull();
+    expect(readRelease({ tag_name: 'v1.6.0', assets: [{ ...asset, browser_download_url: 'https://example.com/Pennary.apk' }] })).toBeNull();
+    expect(readRelease({ tag_name: 'latest', assets: [asset] })).toBeNull();
+    expect(readRelease({ tag_name: 'v1.6.0', assets: [{ ...asset, size: 0 }] })).toBeNull();
+    expect(readRelease({ tag_name: 'v1.6.0' })).toBeNull();
+    expect(readRelease('nope')).toBeNull();
   });
 });

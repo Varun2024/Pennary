@@ -17,4 +17,6 @@ android {
 dependencies {
   // On-device text recognition with the model bundled in the app, so it works offline.
   implementation 'com.google.mlkit:text-recognition:16.0.1'
+  // Reads the text of PDF bank statements on the phone, including password-protected ones.
+  implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
 }

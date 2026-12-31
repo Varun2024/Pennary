@@ -8,6 +8,10 @@ import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
+import com.tom_roush.pdfbox.text.PDFTextStripper
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -64,6 +68,38 @@ class PayFeedModule : Module() {
       }
     }
 
+    // The text of a PDF the person picked, line by line in reading order. Read on this phone only.
+    // A wrong or missing password is reported as PDF_PASSWORD so the screen can ask for it.
+    AsyncFunction("readPdfText") { uri: String, password: String ->
+      PDFBoxResourceLoader.init(context.applicationContext)
+      val input = context.contentResolver.openInputStream(Uri.parse(uri))
+        ?: throw IllegalArgumentException("The PDF could not be opened.")
+      input.use { stream ->
+        try {
+          PDDocument.load(stream, password).use { document ->
+            val stripper = PDFTextStripper()
+            stripper.sortByPosition = true
+            stripper.endPage = MAX_PDF_PAGES
+            stripper.getText(document).take(MAX_PDF_CHARS)
+          }
+        } catch (e: InvalidPasswordException) {
+          throw IllegalStateException("PDF_PASSWORD")
+        }
+      }
+    }
+
+    // Hands a downloaded Pennary APK to Android's installer. Android asks the person before
+    // installing, and refuses a file not signed with the key of the app already installed.
+    Function("installApk") { contentUri: String ->
+      val uri = Uri.parse(contentUri)
+      require(uri.scheme == "content") { "Only a file shared by Pennary itself can be installed." }
+      context.startActivity(
+        Intent(Intent.ACTION_VIEW)
+          .setDataAndType(uri, "application/vnd.android.package-archive")
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      )
+    }
+
     // Whether the person has switched on notification access for Pennary.
     Function("isListening") {
       val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: ""
@@ -84,3 +120,6 @@ class PayFeedModule : Module() {
     }
   }
 }
+
+private const val MAX_PDF_PAGES = 200
+private const val MAX_PDF_CHARS = 2_000_000

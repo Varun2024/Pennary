@@ -4,6 +4,7 @@ import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useStore } from '@/data/store';
 import { SmsSuggestions } from '@/features/SmsSuggestions';
 import { categoryOf, TxRow } from '@/features/TxRow';
+import { UpdateCard } from '@/features/updater';
 import { billStatus, statusLabel } from '@/lib/bills';
 import { categoryLimits } from '@/lib/budgets';
 import { diffDays, monthLabel, monthOf, parts, shiftMonth, shortDate, weekdayOf } from '@/lib/dates';
@@ -86,6 +87,7 @@ export default function Today() {
         </View>
       </View>
 
+      <UpdateCard />
       <Reminder today={today} />
 
       <SmsSuggestions today={today} />

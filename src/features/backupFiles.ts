@@ -59,3 +59,11 @@ export async function restoreFromPickedFile(): Promise<boolean> {
   await useStore.getState().restore(text);
   return true;
 }
+
+/** The raw bytes of a picked file, for formats that are not text. */
+export async function readPickedBytes(asset: DocumentPickerAsset, maxBytes: number, what: string): Promise<Uint8Array> {
+  if (asset.size !== undefined && asset.size > maxBytes) throw new Error(`That file is too large to be ${what}.`);
+  const buffer = asset.file ? await asset.file.arrayBuffer() : await new File(asset.uri).arrayBuffer();
+  if (buffer.byteLength > maxBytes) throw new Error(`That file is too large to be ${what}.`);
+  return new Uint8Array(buffer);
+}

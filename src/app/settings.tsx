@@ -2,13 +2,14 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import * as Updates from 'expo-updates';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { useStore } from '@/data/store';
 import { chooseBackupFolder, stopAutoBackup } from '@/features/autoBackup';
 import { exportBackup, exportCsv, restoreFromPickedFile } from '@/features/backupFiles';
 import { turnOffLock, turnOnLock } from '@/features/lock';
 import { turnOffReminders, turnOnReminders } from '@/features/reminders';
+import { checkForUpdate, UpdateCard } from '@/features/updater';
 import { notificationAccess, openNotificationAccess, turnOnSms } from '@/features/sms';
 import { SENSITIVE_SOURCES } from '@/features/sources';
 import { formatINR } from '@/lib/money';
@@ -156,7 +157,7 @@ export default function Settings() {
         >
           <View style={{ flex: 1 }}>
             <Text variant="bodyStrong">Import a bank statement</Text>
-            <Text variant="caption" color="inkSoft">Add missed expenses from a CSV statement</Text>
+            <Text variant="caption" color="inkSoft">Add missed expenses from a PDF, Excel or CSV statement</Text>
           </View>
           <Icon name="forward" color={theme.ink} size={18} />
         </Pressy>
@@ -296,6 +297,16 @@ export default function Settings() {
         Version {Constants.expoConfig?.version ?? 'unknown'}
         {Updates.isEmbeddedLaunch ? '' : ', updated over the air'}
       </Text>
+      {Platform.OS === 'android' ? (
+        <>
+          <UpdateCard />
+          <Button
+            label="Check for a new version"
+            kind="quiet"
+            onPress={() => void attempt(async () => { if (!(await checkForUpdate())) notify('You have the latest version'); })}
+          />
+        </>
+      ) : null}
     </Screen>
   );
 }
