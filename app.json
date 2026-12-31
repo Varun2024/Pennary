@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pennary",
     "slug": "pennary",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -72,6 +72,12 @@
         "projectId": "83a965fa-42bd-464e-984b-2ceb4b924af1"
       }
     },
-    "owner": "axolotl619"
+    "owner": "axolotl619",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/83a965fa-42bd-464e-984b-2ceb4b924af1"
+    }
   }
 }

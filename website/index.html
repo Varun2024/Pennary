@@ -3,6 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none'"
+    />
     <title>Pennary: a diary for every rupee</title>
     <meta
       name="description"
@@ -192,9 +196,10 @@
         <h2 id="privacy-heading">Your money diary stays yours.</h2>
         <ul class="facts">
           <li><strong>No account.</strong> There is nothing to sign up for and nothing to log in to.</li>
-          <li><strong>No server.</strong> Pennary has no backend. What you log is stored on your phone and nowhere else.</li>
-          <li><strong>No internet needed.</strong> Every screen works offline.</li>
+          <li><strong>Nothing uploaded.</strong> What you log is stored on your phone and is never sent anywhere.</li>
+          <li><strong>No internet needed.</strong> Every screen works offline. The app only goes online to check for its own updates.</li>
           <li><strong>Backups you hold.</strong> Save a backup file to a folder you choose, and restore it after a reinstall.</li>
+          <li><a href="privacy.html">Read the full privacy policy</a></li>
         </ul>
       </section>
 
@@ -216,7 +221,7 @@
     <footer class="footer">
       <p class="wordmark wordmark--footer">Pennary</p>
       <p>A diary for every rupee.</p>
-      <p><a href="https://github.com/Varun2024/Pennary" rel="noopener">Source on GitHub</a></p>
+      <p><a href="https://github.com/Varun2024/Pennary" rel="noopener">Source on GitHub</a> · <a href="privacy.html">Privacy policy</a></p>
       <p class="fineprint">Screens on this page show sample entries.</p>
     </footer>
 

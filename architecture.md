@@ -33,7 +33,7 @@ Purpose: how the app is put together, why, and where it can fail.
 
 ## Trust boundaries
 
-Two: the user's fingers, and backup files they choose to restore. All input is validated in `store.ts` (and `lib/backup.ts` for files) before SQL, and all SQL is parameterised. There is no network code, no account, no secret.
+Two: the user's fingers, and backup files they choose to restore. All input is validated in `store.ts` (and `lib/backup.ts` for files) before SQL, and all SQL is parameterised. There is no account and no secret. The only network use is expo-updates checking Expo's update service for new app code; no diary data is sent.
 
 ## Failure modes
 

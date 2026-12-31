@@ -161,7 +161,7 @@ export default function Settings() {
       <View style={styles.section}>
         <Text variant="heading">Your data</Text>
         <Text color="inkSoft">
-          Everything you log is stored on this phone and nowhere else. Pennary has no account, no server and works without internet.
+          Everything you log is stored on this phone and is never sent anywhere. Pennary has no account and works without internet; it only goes online to check for its own updates.
           Uninstalling the app deletes it, so save a backup file somewhere safe now and then.
         </Text>
         <Pressy

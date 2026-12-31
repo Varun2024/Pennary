@@ -52,8 +52,8 @@ Needs Android Studio or cloud builds. The owner is not publishing on the Play St
 - [x] Research done: stickitupx.com and budgeting-app sites. Borrowed two ideas only: show the product working, and let visitors play with it (the safe-to-spend calculator and Penn's moods)
 - [x] Pennary's own identity, real screenshots with sample entries (said so in the footer), no invented numbers, reviews or user counts
 - [ ] The download button points at the GitHub releases page, which is empty until the first APK is published there
-- [ ] A privacy policy page
-- [ ] Deploy on Cloudflare (Pages) if possible; needs the owner's Cloudflare login
+- [x] A privacy policy page (2026-12-31)
+- [ ] Deploy: owner asked to use Expo hosting instead of Cloudflare (`eas deploy --export-dir website`)
 
 ## Phase 6: let an AI agent use Pennary (requested by the owner, 2026-12-31)
 

@@ -46,8 +46,8 @@ A monthly budget is too long to hold in your head. Pennary turns it into one num
 ## Your data stays yours
 
 - **No account.** Nothing to sign up for.
-- **No server.** Pennary has no backend. What you log is stored on your phone and nowhere else.
-- **No internet needed.** Every screen works offline.
+- **Nothing uploaded.** What you log is stored on your phone and is never sent anywhere.
+- **No internet needed.** Every screen works offline. The app only goes online to check for its own updates.
 - **Backups you hold.** Save a backup file to a folder you choose, restore it after a reinstall, or export your expenses as a spreadsheet.
 - **App lock.** Your fingerprint or phone lock before the diary opens.
 
