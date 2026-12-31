@@ -85,6 +85,7 @@ src/lib        pure logic + lib.test.ts
 - Project linked to Expo as @axolotl619/pennary and the first Android APK build started on EAS.
 - First APK built on EAS; owner confirmed it installs and works. Published as GitHub release v1.0.0 with the file named `Pennary.apk`, so `releases/latest/download/Pennary.apk` is a permanent link to the newest build. The website's main buttons now download that directly, with a second button for all releases.
 - Home-screen widget (expo-widgets, Android): shows safe to spend today, spent today and the date the figures are for, with a button that opens the add-expense sheet through the new `pennary://add` link. It refreshes when data changes and when the app comes to the front, so after midnight it shows yesterday's figure, dated, until the app is opened. Version bumped to 1.1.0. Bundles for Android and web; not yet seen on a phone.
+- Owner confirmed the widget works on their phone. Published as GitHub release v1.1.0; the "latest" download link now serves it.
 - Queued by the owner: letting an AI agent use the app (in `phases.md`).
 - eas-cli 28.5.0 installed globally and `eas.json` added with a `preview` profile that builds an installable APK. Waiting on the owner to run `eas login`; then `eas init` and `eas build -p android --profile preview`.
 - Still to check on the phone: fonts, safe areas, back button, backup and restore, automatic backup to a folder, a reminder arriving, and the features built today.
