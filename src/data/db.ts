@@ -2,7 +2,7 @@ import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
 import type { Bill, BillUnit, Category, Goal, GoalEntry, Iou, Tx } from '@/lib/types';
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 const DEFAULT_CATEGORIES: readonly (readonly [name: string, icon: string, color: string])[] = [
   ['Food', 'food', '#D9482B'],
@@ -63,6 +63,7 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
       `);
     }
     if (row.user_version < 5) await db.execAsync('ALTER TABLE ious ADD COLUMN owes_me INTEGER NOT NULL DEFAULT 1');
+    if (row.user_version < 6) await db.execAsync('CREATE TABLE sms_seen (id TEXT PRIMARY KEY NOT NULL)');
     await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   });
 }
@@ -364,6 +365,19 @@ export function insertGoalEntry(goalId: number, amount: number, day: string): Pr
   return write(async (db) => {
     const result = await db.runAsync('INSERT INTO goal_entries (goal_id, amount, day) VALUES (?, ?, ?)', goalId, amount, day);
     return result.lastInsertRowId;
+  });
+}
+
+/** Ids of bank messages already added or dismissed. They belong to this phone, so backups leave them out. */
+export async function loadSmsSeen(): Promise<string[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ id: string }>('SELECT id FROM sms_seen');
+  return rows.map((row) => row.id);
+}
+
+export function insertSmsSeen(id: string): Promise<void> {
+  return write(async (db) => {
+    await db.runAsync('INSERT OR IGNORE INTO sms_seen (id) VALUES (?)', id);
   });
 }
 

@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { useStore } from '@/data/store';
+import { SmsSuggestions } from '@/features/SmsSuggestions';
 import { categoryOf, TxRow } from '@/features/TxRow';
 import { billStatus, statusLabel } from '@/lib/bills';
 import { categoryLimits } from '@/lib/budgets';
@@ -13,7 +14,7 @@ import { noteForDay } from '@/lib/notes';
 import { radius, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 import { Icon } from '@/ui/Icon';
-import { Button, Perforation, Tile } from '@/ui/kit';
+import { Button, MadeBy, Perforation, Tile } from '@/ui/kit';
 import { Mascot } from '@/ui/Mascot';
 import { Pressy } from '@/ui/Pressy';
 import { Screen, useCountUp, useToday } from '@/ui/Screen';
@@ -83,6 +84,8 @@ export default function Today() {
           <Text variant="bodyStrong">{penn.line}</Text>
         </View>
       </View>
+
+      <SmsSuggestions today={today} />
 
       {recapReady ? (
         <Pressy
@@ -188,6 +191,8 @@ export default function Today() {
         </View>
         <Icon name="forward" color={theme.ink} size={18} />
       </Pressy>
+
+      <MadeBy />
     </Screen>
   );
 }

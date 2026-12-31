@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pennary",
     "slug": "pennary",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -18,7 +18,10 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "app.pennary.mobile",
-      "allowBackup": true
+      "allowBackup": true,
+      "permissions": [
+        "android.permission.READ_SMS"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"

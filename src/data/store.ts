@@ -36,6 +36,8 @@ export type Settings = {
   backupFolder: string;
   /** When the automatic backup was last written, as an ISO time. */
   backupSavedAt: string;
+  /** Bank messages are read on this phone to suggest expenses. */
+  smsOn: boolean;
 };
 
 type Status = 'loading' | 'ready' | 'error';
@@ -52,6 +54,8 @@ type State = {
   goals: Goal[];
   goalEntries: GoalEntry[];
   ious: Iou[];
+  /** Bank messages already added or dismissed, by their id on this phone. */
+  smsSeen: string[];
   noSpendDays: string[];
   settings: Settings;
   load: () => Promise<void>;
@@ -85,6 +89,8 @@ type State = {
   setWelcomed: () => Promise<void>;
   setReminders: (on: boolean) => Promise<void>;
   setLock: (on: boolean) => Promise<void>;
+  setSmsOn: (on: boolean) => Promise<void>;
+  markSmsSeen: (id: string) => Promise<void>;
   markHabitRead: (day: string) => Promise<void>;
   /** Replaces all data with a backup file's contents. Throws, changing nothing, if the file is not valid. */
   restore: (backupText: string) => Promise<void>;
@@ -95,11 +101,16 @@ type State = {
   recordGame: (score: number) => Promise<void>;
 };
 
-const DEFAULT_SETTINGS: Settings = { budget: 0, income: 0, theme: 'system', gameBest: 0, gameLastDay: '', gameLastScore: 0, welcomed: false, reminders: false, lock: false, habitDay: '', guessBest: 0, dismissedRepeats: [], backupFolder: '', backupSavedAt: '' };
+const DEFAULT_SETTINGS: Settings = { budget: 0, income: 0, theme: 'system', gameBest: 0, gameLastDay: '', gameLastScore: 0, welcomed: false, reminders: false, lock: false, habitDay: '', guessBest: 0, dismissedRepeats: [], backupFolder: '', backupSavedAt: '', smsOn: false };
 
 /** Settings tied to this phone rather than to the diary, kept through a restore. */
 function deviceSettings(settings: Settings): Record<string, string> {
-  return { lock: settings.lock ? '1' : '0', backupFolder: settings.backupFolder, backupSavedAt: settings.backupSavedAt };
+  return {
+    lock: settings.lock ? '1' : '0',
+    backupFolder: settings.backupFolder,
+    backupSavedAt: settings.backupSavedAt,
+    smsOn: settings.smsOn ? '1' : '0',
+  };
 }
 
 const MAX_DISMISSED = 100;
@@ -136,6 +147,7 @@ function parseSettings(raw: Record<string, string>): Settings {
     dismissedRepeats: parseKeys(raw.dismissedRepeats),
     backupFolder: raw.backupFolder ?? '',
     backupSavedAt: raw.backupSavedAt ?? '',
+    smsOn: raw.smsOn === '1',
   };
 }
 
@@ -188,6 +200,7 @@ export const useStore = create<State>((set, get) => {
     goals: [],
     goalEntries: [],
     ious: [],
+    smsSeen: [],
     noSpendDays: [],
     settings: DEFAULT_SETTINGS,
 
@@ -195,7 +208,8 @@ export const useStore = create<State>((set, get) => {
       set({ status: 'loading', error: null });
       try {
         const snapshot = await db.loadAll();
-        set({ ...snapshot, settings: parseSettings(snapshot.settings), status: 'ready' });
+        const smsSeen = await db.loadSmsSeen();
+        set({ ...snapshot, smsSeen, settings: parseSettings(snapshot.settings), status: 'ready' });
       } catch (error: unknown) {
         set({ status: 'error', error: describeError(error) });
       }
@@ -438,6 +452,17 @@ export const useStore = create<State>((set, get) => {
       assertDay(day);
       await db.putSettings({ habitDay: day });
       set((s) => ({ settings: { ...s.settings, habitDay: day } }));
+    },
+
+    setSmsOn: async (on) => {
+      await db.putSettings({ smsOn: on ? '1' : '0' });
+      set((s) => ({ settings: { ...s.settings, smsOn: on } }));
+    },
+
+    markSmsSeen: async (id) => {
+      if (id === '' || id.length > 64) throw new Error('That message could not be marked.');
+      await db.insertSmsSeen(id);
+      set((s) => ({ smsSeen: s.smsSeen.includes(id) ? s.smsSeen : [...s.smsSeen, id] }));
     },
 
     setLock: async (on) => {

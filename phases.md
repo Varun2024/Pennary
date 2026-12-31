@@ -31,7 +31,8 @@ Trigger to advance: backup and restore proven on a second install.
 
 ## Phase 3: capture without typing (needs a development build)
 
-- [ ] SMS/UPI auto-capture: parse bank messages into suggested expenses the user confirms
+- [x] SMS/UPI capture: bank messages become suggested expenses the user confirms (built 2026-12-31)
+- [ ] Tune the parser against the owner's real bank messages
 - [x] Home-screen widget for quick add and safe-to-spend (built 2026-12-31, needs a new APK to test)
 - [x] Subscription detection from repeating amounts (built 2026-12-31, needs no special build)
 

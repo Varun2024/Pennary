@@ -679,3 +679,16 @@ img {
 .doc li {
   margin-bottom: 0.5rem;
 }
+
+.madeby {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 1.25rem;
+  font-weight: 500;
+}
+.heart {
+  width: 1rem;
+  height: 1rem;
+  fill: #b3311c;
+}

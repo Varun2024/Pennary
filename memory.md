@@ -42,6 +42,9 @@ Everything unchecked in `phases.md`. Notably: no SMS capture. The app lock is bu
 - Releases: name the APK `Pennary.apk` every time, or the website's "latest" download link breaks. Publish with `gh release create vX.Y.Z Pennary.apk`.
 - The widget file must keep every constant inside the widget function; it runs outside the app.
 
+- Bank messages are only ever suggestions the person confirms. Do not turn this into silent auto-logging without the owner asking: the parser can be wrong.
+- `modules/sms-inbox` is a local native module. Changing it needs a new APK; an over-the-air update cannot deliver it.
+
 ## Owner preferences seen
 
 - Wants suggestions offered, then decisions made for them. Dislikes cheap copies of other apps.

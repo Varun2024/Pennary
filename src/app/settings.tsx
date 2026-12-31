@@ -7,12 +7,13 @@ import { chooseBackupFolder, stopAutoBackup } from '@/features/autoBackup';
 import { exportBackup, exportCsv, restoreFromPickedFile } from '@/features/backupFiles';
 import { turnOffLock, turnOnLock } from '@/features/lock';
 import { turnOffReminders, turnOnReminders } from '@/features/reminders';
+import { turnOnSms } from '@/features/sms';
 import { formatINR } from '@/lib/money';
 import type { ThemePref } from '@/lib/types';
 import { radius, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 import { Icon } from '@/ui/Icon';
-import { Button, Chip, ScreenHeader, Tile } from '@/ui/kit';
+import { Button, Chip, MadeBy, ScreenHeader, Tile } from '@/ui/kit';
 import { Pressy } from '@/ui/Pressy';
 import { Screen } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
@@ -31,6 +32,7 @@ export default function Settings() {
   const categories = useStore((s) => s.categories);
   const setTheme = useStore((s) => s.setTheme);
   const setCategoryArchived = useStore((s) => s.setCategoryArchived);
+  const setSmsOn = useStore((s) => s.setSmsOn);
   const limitTotal = categories.reduce((sum, c) => sum + (c.archived ? 0 : c.budget), 0);
   const notify = useUi((s) => s.notify);
   const [restoreArmed, setRestoreArmed] = useState(false);
@@ -104,6 +106,17 @@ export default function Settings() {
         <View style={styles.wrap}>
           <Chip label="On" selected={settings.reminders} onPress={() => void attempt(turnOnReminders)} />
           <Chip label="Off" selected={!settings.reminders} onPress={() => void attempt(turnOffReminders)} />
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text variant="heading">Bank messages</Text>
+        <Text variant="caption" color="inkSoft">
+          Pennary can read payment messages from your bank and offer them on the Today screen as expenses to confirm. Messages are read on this phone only and never sent anywhere. Nothing is logged until you tap Add.
+        </Text>
+        <View style={styles.wrap}>
+          <Chip label="On" selected={settings.smsOn} onPress={() => void (settings.smsOn ? undefined : attempt(turnOnSms, 'Bank messages are on'))} />
+          <Chip label="Off" selected={!settings.smsOn} onPress={() => void (settings.smsOn ? attempt(() => setSmsOn(false)) : undefined)} />
         </View>
       </View>
 
@@ -234,6 +247,8 @@ export default function Settings() {
           </Text>
         ) : null}
       </View>
+
+      <MadeBy />
     </Screen>
   );
 }

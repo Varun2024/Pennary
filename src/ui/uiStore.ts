@@ -3,8 +3,11 @@ import { create } from 'zustand';
 import { describeError } from '@/data/store';
 import type { Bill, Goal, Tx } from '@/lib/types';
 
+/** Values to start the add-expense sheet with, from a bank message. */
+export type ExpensePrefill = { amount: number; note: string; day: string; smsId: string };
+
 export type SheetState =
-  | { kind: 'expense'; tx?: Tx }
+  | { kind: 'expense'; tx?: Tx; prefill?: ExpensePrefill }
   | { kind: 'bill'; bill?: Bill }
   | { kind: 'goal'; goal?: Goal }
   | { kind: 'goalEntry'; goalId: number }

@@ -88,6 +88,9 @@ src/lib        pure logic + lib.test.ts
 - Owner confirmed the widget works on their phone. Published as GitHub release v1.1.0; the "latest" download link now serves it.
 - Over-the-air updates set up with expo-updates and EAS Update (channel `preview`, runtime version tied to the app version). Builds from 1.2.0 on can receive JavaScript-only fixes with `eas update --channel preview`; changes to native modules or app.json plugins still need a new APK. Because the app now contacts Expo to check for updates, "no server" wording became "nothing uploaded" in the app, site and README.
 - Privacy policy page added to the website. Site security policy moved into the pages themselves, since Expo hosting does not read Cloudflare's `_headers` file.
+- Website deployed to Expo hosting at https://pennary.expo.app (owner chose it over Cloudflare).
+- "Made with (heart) by Varun Shukla" sign-off added to Today, Settings and the website footers. The name came from an earlier project of the owner's and still needs their confirmation.
+- Bank-message suggestions (version 1.3.0): a local Android module (`modules/sms-inbox`, read-only) reads the last week of the inbox; `src/lib/sms.ts` picks out payments; Today offers each as an expense to confirm or dismiss. Off by default, switched on in Settings with the READ_SMS permission. Schema v6 adds `sms_seen`. The parser is tested against typical Indian bank wordings, not against real messages, and the native module has only been compiled, never run.
 - Queued by the owner: letting an AI agent use the app (in `phases.md`).
 - eas-cli 28.5.0 installed globally and `eas.json` added with a `preview` profile that builds an installable APK. Waiting on the owner to run `eas login`; then `eas init` and `eas build -p android --profile preview`.
 - Still to check on the phone: fonts, safe areas, back button, backup and restore, automatic backup to a folder, a reminder arriving, and the features built today.

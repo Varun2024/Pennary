@@ -12,7 +12,7 @@ import { CATEGORY_COLORS, space } from '@/theme/tokens';
 import { Button, Chip, Field, InlineError } from '@/ui/kit';
 import { Sheet } from '@/ui/Sheet';
 import { Text } from '@/ui/Text';
-import { useUi } from '@/ui/uiStore';
+import { useUi, type ExpensePrefill } from '@/ui/uiStore';
 
 import { AmountPad, CategoryPicker, DayStepper, LookPicker } from './parts';
 
@@ -94,7 +94,8 @@ function CategoryForm({ onSaved, onCancel, cancelLabel, existing }: CategoryForm
   );
 }
 
-function ExpenseSheet({ tx, onClosed }: { tx?: Tx; onClosed: () => void }) {
+function ExpenseSheet({ tx, prefill, onClosed }: { tx?: Tx; prefill?: ExpensePrefill; onClosed: () => void }) {
+  const markSmsSeen = useStore((s) => s.markSmsSeen);
   const categories = useActiveCategories();
   const addTx = useStore((s) => s.addTx);
   const updateTx = useStore((s) => s.updateTx);
@@ -103,10 +104,10 @@ function ExpenseSheet({ tx, onClosed }: { tx?: Tx; onClosed: () => void }) {
   const bills = useStore((s) => s.bills);
   const today = todayKey();
 
-  const [amount, setAmount] = useState(tx ? paiseToKeypad(tx.amount) : '');
+  const [amount, setAmount] = useState(tx ? paiseToKeypad(tx.amount) : prefill ? paiseToKeypad(prefill.amount) : '');
   const [categoryId, setCategoryId] = useState<number | null>(tx?.categoryId ?? categories[0]?.id ?? null);
-  const [day, setDay] = useState(tx?.day ?? today);
-  const [note, setNote] = useState(tx?.note ?? '');
+  const [day, setDay] = useState(tx?.day ?? prefill?.day ?? today);
+  const [note, setNote] = useState(tx?.note ?? prefill?.note ?? '');
   const [addingCategory, setAddingCategory] = useState(false);
   const [splitting, setSplitting] = useState(false);
   const [friendsText, setFriendsText] = useState('');
@@ -163,7 +164,9 @@ function ExpenseSheet({ tx, onClosed }: { tx?: Tx; onClosed: () => void }) {
               done: tx ? 'Expense updated' : 'Expense saved',
               onSaved: tx || !picked
                 ? undefined
-                : () =>
+                : () => {
+                    // The bank message this came from is now handled and must not be offered again.
+                    if (prefill) void markSmsSeen(prefill.smsId).catch(() => undefined);
                     celebrate({
                       heading: 'Logged',
                       title: note.trim() === '' ? picked.name : note.trim(),
@@ -175,7 +178,8 @@ function ExpenseSheet({ tx, onClosed }: { tx?: Tx; onClosed: () => void }) {
                       amount: logged,
                       icon: picked.icon,
                       color: picked.color,
-                    }),
+                    });
+                  },
               remove: tx ? () => deleteTx(tx.id) : undefined,
               removed: tx && dueToRestore(tx, allTxs, bills) !== null ? 'Payment deleted. The bill is due again.' : undefined,
             }}
@@ -549,7 +553,7 @@ export function SheetHost() {
   if (!sheet) return null;
   switch (sheet.kind) {
     case 'expense':
-      return <ExpenseSheet key={sheet.tx?.id ?? 'new'} tx={sheet.tx} onClosed={closeSheet} />;
+      return <ExpenseSheet key={sheet.tx?.id ?? sheet.prefill?.smsId ?? 'new'} tx={sheet.tx} prefill={sheet.prefill} onClosed={closeSheet} />;
     case 'bill':
       return <BillSheet key={sheet.bill?.id ?? 'new'} bill={sheet.bill} onClosed={closeSheet} />;
     case 'goal':

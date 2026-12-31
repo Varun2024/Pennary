@@ -27,6 +27,7 @@ import { NOTES, noteForDay } from './notes';
 import { monthRecap } from './recap';
 import { planReminders } from './reminders';
 import { findRepeats, repeatKey } from './repeats';
+import { parseBankSms } from './sms';
 import { listNames, parseFriends, parseRupees, splitShares } from './split';
 import type { Tx } from './types';
 
@@ -702,5 +703,39 @@ describe('unequal splits and income', () => {
       ious: [{ id: 1, name: 'Asha', amount: 100_00, note: '', day: '2026-12-01', settled: false }],
     } });
     expect(parseBackup(old).ious[0]?.owesMe).toBe(true);
+  });
+});
+
+describe('bank message parsing', () => {
+  // These follow commonly seen Indian bank and UPI wordings. They are not copied from a real inbox.
+  test('reads UPI debits and who was paid', () => {
+    expect(parseBankSms('Rs.450.00 debited from A/c XX1234 on 31-12-26 to VPA swiggy@icici (UPI Ref No 123456789012).')).toEqual({ amount: 450_00, merchant: 'swiggy@icici' });
+    expect(parseBankSms('Sent Rs.120 from HDFC Bank A/c 1234 to RAMESH KUMAR on 31/12/26. Ref 4455.')).toEqual({ amount: 120_00, merchant: 'RAMESH KUMAR' });
+    expect(parseBankSms('You have paid Rs 1,299.50 to Amazon Pay via UPI.')).toEqual({ amount: 1_299_50, merchant: 'Amazon Pay' });
+  });
+
+  test('reads card spends and withdrawals', () => {
+    expect(parseBankSms('INR 2,300.00 spent on your SBI Card ending 4321 at DECATHLON on 28/12/26.')).toEqual({ amount: 2_300_00, merchant: 'DECATHLON' });
+    expect(parseBankSms('Your a/c XX9876 is debited for Rs 5000 on 30-12-26. Avl Bal Rs 12,000.')).toEqual({ amount: 5_000_00, merchant: '' });
+    expect(parseBankSms('Rs 2000 withdrawn from ATM, A/c XX1234. Avl bal Rs 8,000.')).toEqual({ amount: 2_000_00, merchant: '' });
+  });
+
+  test('takes the first amount, not the balance that follows', () => {
+    expect(parseBankSms('Rs 99 debited from A/c XX1 to JIO RECHARGE. Avl Bal Rs 45,210.55')?.amount).toBe(99_00);
+  });
+
+  test('ignores codes, money received, reminders, refunds and failed payments', () => {
+    expect(parseBankSms('123456 is your OTP for a payment of Rs 450 to Swiggy. Do not share.')).toBeNull();
+    expect(parseBankSms('Rs 25,000 credited to your A/c XX1234 by NEFT from ACME PVT LTD.')).toBeNull();
+    expect(parseBankSms('Your credit card payment due of Rs 8,450 is due on 05-01-27.')).toBeNull();
+    expect(parseBankSms('Refund of Rs 499 for your order has been credited.')).toBeNull();
+    expect(parseBankSms('Your payment of Rs 300 to ZOMATO failed. Amount if debited will be reversed.')).toBeNull();
+    expect(parseBankSms('Rs 199 will be debited from your account on 02-01-27 for NETFLIX autopay.')).toBeNull();
+  });
+
+  test('ignores ordinary messages and nonsense amounts', () => {
+    expect(parseBankSms('Hi, are we still on for dinner? I paid last time.')).toBeNull();
+    expect(parseBankSms('')).toBeNull();
+    expect(parseBankSms('Rs 0 debited from your account.')).toBeNull();
   });
 });

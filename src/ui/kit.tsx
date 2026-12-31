@@ -154,6 +154,18 @@ export function ScreenHeader({ title, onBack, right }: HeaderProps) {
   );
 }
 
+/** The sign-off at the foot of a screen, in the manner of Indian consumer apps. */
+export function MadeBy() {
+  const theme = useTheme();
+  return (
+    <View style={styles.madeBy} accessible accessibilityLabel="Made with love by Varun Shukla">
+      <Text variant="caption" color="inkSoft">Made with</Text>
+      <Icon name="heart" color={theme.bad} size={14} />
+      <Text variant="caption" color="inkSoft">by Varun Shukla</Text>
+    </View>
+  );
+}
+
 const NOTICE_MS = 3200;
 
 /** Short confirmation or failure message above the tab bar. */
@@ -206,6 +218,7 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
   },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginBottom: space.xl },
+  madeBy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, marginTop: space.xxl },
   round: { width: 44, height: 44, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },
   notice: {
     position: 'absolute',
