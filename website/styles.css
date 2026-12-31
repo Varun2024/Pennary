@@ -692,3 +692,85 @@ img {
   height: 1rem;
   fill: #b3311c;
 }
+
+/* ---------- Hero call to action ---------- */
+
+/* The one raised thing on the page, like the add button in the app: it is the action everything else leads to. */
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.8rem 1.6rem 0.8rem 0.9rem;
+  background: var(--lime);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 5px 5px 0 var(--ink);
+  text-decoration: none;
+  transition: transform 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+.cta:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 7px 7px 0 var(--ink);
+}
+.cta:active {
+  transform: translate(4px, 4px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+.cta__icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: var(--ink);
+}
+.cta__icon svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: var(--lime);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cta__text {
+  display: grid;
+  line-height: 1.2;
+}
+.cta__text strong {
+  font-family: var(--display);
+  font-size: 1.3rem;
+  letter-spacing: -0.02em;
+}
+.cta__text small {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+.textlink {
+  align-self: center;
+  padding: 0.75rem 0.25rem;
+  font-weight: 600;
+  text-underline-offset: 6px;
+  text-decoration-thickness: 2px;
+}
+.textlink:hover {
+  text-decoration-color: var(--ink-soft);
+}
+.hero .actions {
+  align-items: center;
+  gap: 1rem 1.75rem;
+  margin: 2.25rem 0 1.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cta {
+    transition: none;
+  }
+}
+
+@media (max-width: 860px) {
+  .cta {
+    width: 100%;
+  }
+}

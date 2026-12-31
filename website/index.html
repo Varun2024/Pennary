@@ -23,7 +23,7 @@
       href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Hanken+Grotesk:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=2" />
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -50,10 +50,18 @@
             your phone.
           </p>
           <div class="actions">
-            <a class="button button--lime" href="https://github.com/Varun2024/Pennary/releases/latest/download/Pennary.apk" rel="noopener">Download the latest APK</a>
-            <a class="button button--ghost" href="#maths">Try the daily number</a>
+            <a class="cta" href="https://github.com/Varun2024/Pennary/releases/latest/download/Pennary.apk" rel="noopener">
+              <span class="cta__icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" focusable="false"><path d="M12 4v11M7 11l5 5 5-5M5 20h14" /></svg>
+              </span>
+              <span class="cta__text">
+                <strong>Download for Android</strong>
+                <small>Free APK, about 111 MB</small>
+              </span>
+            </a>
+            <a class="textlink" href="#maths">See how the daily number works</a>
           </div>
-          <p class="fineprint">Free. No account. Works without internet. Android only, about 111 MB.</p>
+          <p class="fineprint">No account. Works without internet.</p>
         </div>
 
         <div class="hero__stage">
@@ -227,6 +235,6 @@
       <p class="madeby" aria-label="Made with love by Varun Shukla">Made with <svg class="heart" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20.5C5.5 16 3 12.6 3 9.2 3 6.5 5 4.5 7.5 4.5c1.8 0 3.4 1 4.5 2.6 1.1-1.6 2.7-2.6 4.5-2.6C19 4.5 21 6.5 21 9.2c0 3.4-2.5 6.8-9 11.3z"/></svg> by <a href="https://github.com/Varun2024" rel="noopener">Varun Shukla</a></p>
     </footer>
 
-    <script src="app.js" defer></script>
+    <script src="app.js?v=2" defer></script>
   </body>
 </html>
