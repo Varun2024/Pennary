@@ -1,3 +1,3 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <uses-permission android:name="android.permission.READ_SMS"/>
+    <!-- READ_SMS is deliberately not declared: see src/features/sources.ts. -->
 </manifest>

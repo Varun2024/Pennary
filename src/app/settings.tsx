@@ -8,6 +8,7 @@ import { exportBackup, exportCsv, restoreFromPickedFile } from '@/features/backu
 import { turnOffLock, turnOnLock } from '@/features/lock';
 import { turnOffReminders, turnOnReminders } from '@/features/reminders';
 import { notificationAccess, openNotificationAccess, turnOnSms } from '@/features/sms';
+import { SENSITIVE_SOURCES } from '@/features/sources';
 import { formatINR } from '@/lib/money';
 import type { ThemePref } from '@/lib/types';
 import { radius, space } from '@/theme/tokens';
@@ -111,6 +112,8 @@ export default function Settings() {
         </View>
       </View>
 
+      {SENSITIVE_SOURCES ? (
+      <>
       <View style={styles.section}>
         <Text variant="heading">Bank messages</Text>
         <Text variant="caption" color="inkSoft">
@@ -137,9 +140,12 @@ export default function Settings() {
         )}
       </View>
 
+      </>
+      ) : null}
+
       <View style={styles.section}>
         <Text variant="heading">Bank statement</Text>
-        <Text variant="caption" color="inkSoft">The complete record. Import it now and then to catch anything the alerts missed.</Text>
+        <Text variant="caption" color="inkSoft">The complete record. Import it now and then to catch anything you missed.</Text>
         <Pressy
           label="Import a bank statement. Add the expenses you have not logged"
           sink={0.98}

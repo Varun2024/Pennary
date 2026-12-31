@@ -5,6 +5,7 @@ import { dayKey } from '@/lib/dates';
 import { mergePayments, parseBankSms, type FoundPayment, type SmsPayment } from '@/lib/sms';
 
 import { PayFeed } from '../../modules/pay-feed';
+import { SENSITIVE_SOURCES } from './sources';
 import { SmsInbox } from '../../modules/sms-inbox';
 
 export type SmsSuggestion = FoundPayment;
@@ -16,7 +17,7 @@ const MAX_SUGGESTIONS = 5;
 
 /** Asks Android for permission to read messages, then switches the feature on. */
 export async function turnOnSms(): Promise<void> {
-  if (!SmsInbox) throw new Error('This build cannot read messages. Install the latest Pennary APK.');
+  if (!SmsInbox || !SENSITIVE_SOURCES) throw new Error('This version of Pennary cannot read messages.');
   const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_SMS, {
     title: 'Let Pennary read bank messages?',
     message: 'Pennary looks for payment messages from your bank and offers them as expenses for you to confirm. Messages are read on this phone only and are never sent anywhere.',
@@ -30,7 +31,7 @@ export async function turnOnSms(): Promise<void> {
 }
 
 export function notificationAccess(): NotificationAccess {
-  if (!PayFeed) return 'unsupported';
+  if (!PayFeed || !SENSITIVE_SOURCES) return 'unsupported';
   try {
     return PayFeed.isListening() ? 'on' : 'off';
   } catch {
@@ -44,7 +45,7 @@ export function openNotificationAccess(): void {
 }
 
 async function fromMessages(): Promise<FoundPayment[]> {
-  if (!SmsInbox || !useStore.getState().settings.smsOn) return [];
+  if (!SmsInbox || !SENSITIVE_SOURCES || !useStore.getState().settings.smsOn) return [];
   if (!(await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_SMS))) return [];
   const messages = await SmsInbox.readSince(Date.now() - LOOKBACK_DAYS * 86_400_000, MAX_MESSAGES);
   return messages.flatMap((message) => {

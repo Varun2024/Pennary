@@ -33,6 +33,7 @@ Trigger to advance: backup and restore proven on a second install.
 
 - [x] SMS/UPI capture: bank messages become suggested expenses the user confirms (built 2026-12-31)
 - [x] Payment-app notifications, share to Pennary, and CSV statement import (built 2026-12-31)
+- [ ] SMS and notification reading are switched off in the sideloaded APK (Play Protect blocks installs that declare them). They can only ship through the Play Store, with Google's permission review
 - [ ] Tune the parser against the owner's real bank messages and notifications
 - [ ] Statement import for PDF or Excel, if the owner's bank does not offer CSV
 - [x] Home-screen widget for quick add and safe-to-spend (built 2026-12-31, needs a new APK to test)

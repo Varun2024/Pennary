@@ -45,6 +45,8 @@ Everything unchecked in `phases.md`. Notably: no SMS capture. The app lock is bu
 - Bank messages are only ever suggestions the person confirms. Do not turn this into silent auto-logging without the owner asking: the parser can be wrong.
 - `modules/pay-feed` (notification listener, share target) and `modules/sms-inbox` are local native modules. Changing it needs a new APK; an over-the-air update cannot deliver it.
 
+- Never declare READ_SMS, RECEIVE_SMS, a notification listener or an accessibility service in the sideloaded APK: Play Protect in India then refuses the install outright. Check `npx expo config --type introspect` before building.
+
 ## Owner preferences seen
 
 - Wants suggestions offered, then decisions made for them. Dislikes cheap copies of other apps.
