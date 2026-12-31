@@ -43,7 +43,7 @@ Everything unchecked in `phases.md`. Notably: no SMS capture. The app lock is bu
 - The widget file must keep every constant inside the widget function; it runs outside the app.
 
 - Bank messages are only ever suggestions the person confirms. Do not turn this into silent auto-logging without the owner asking: the parser can be wrong.
-- `modules/sms-inbox` is a local native module. Changing it needs a new APK; an over-the-air update cannot deliver it.
+- `modules/pay-feed` (notification listener, share target) and `modules/sms-inbox` are local native modules. Changing it needs a new APK; an over-the-air update cannot deliver it.
 
 ## Owner preferences seen
 

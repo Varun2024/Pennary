@@ -4,7 +4,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useStore } from '@/data/store';
@@ -12,10 +12,12 @@ import { startAutoBackup } from '@/features/autoBackup';
 import { Intro } from '@/features/Intro';
 import { LockGate } from '@/features/lock';
 import { syncReminders } from '@/features/reminders';
+import { takeSharedPayment } from '@/features/sms';
 import { SavedHost } from '@/features/Saved';
 import { SheetHost } from '@/features/sheets';
 import { Welcome } from '@/features/Welcome';
 import { startWidgetSync } from '@/features/widget';
+import { todayKey } from '@/lib/dates';
 import { space } from '@/theme/tokens';
 import { useIsDark, useTheme } from '@/theme/useTheme';
 import { Button, NoticeHost } from '@/ui/kit';
@@ -55,6 +57,26 @@ export default function RootLayout() {
     if (status !== 'ready') return;
     syncReminders(bills, remindersOn).catch(() => notify('Bill reminders could not be updated.', 'bad'));
   }, [status, bills, remindersOn, notify]);
+
+  // Text shared to Pennary from another app (a payment receipt, say) opens the add sheet filled in.
+  const openSheet = useUi((s) => s.openSheet);
+  useEffect(() => {
+    if (status !== 'ready') return;
+    const check = () => {
+      const shared = takeSharedPayment();
+      if (!shared) return;
+      if (!shared.payment) {
+        notify('Pennary could not find a payment amount in what you shared.', 'bad');
+        return;
+      }
+      openSheet({ kind: 'expense', prefill: { amount: shared.payment.amount, note: shared.payment.merchant, day: todayKey(), smsId: '' } });
+    };
+    check();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') check();
+    });
+    return () => subscription.remove();
+  }, [status, notify, openSheet]);
 
   useEffect(() => startAutoBackup(), []);
   useEffect(() => startWidgetSync(), []);

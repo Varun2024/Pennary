@@ -156,6 +156,20 @@ export default function Today() {
         )}
       </View>
 
+      <Pressy
+        label="Missed something? Import a bank statement"
+        sink={0.98}
+        onPress={() => router.push('/import')}
+        style={[styles.game, { backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line, marginTop: space.lg }]}
+      >
+        <Icon name="receipt" color={theme.ink} size={28} />
+        <View style={{ flex: 1 }}>
+          <Text variant="bodyStrong">Missed something?</Text>
+          <Text variant="caption" color="inkSoft">Import a bank statement to add what is not here</Text>
+        </View>
+        <Icon name="forward" color={theme.ink} size={18} />
+      </Pressy>
+
       <Habit today={today} />
 
       <Pressy

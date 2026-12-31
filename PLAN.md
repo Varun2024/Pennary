@@ -91,6 +91,13 @@ src/lib        pure logic + lib.test.ts
 - Website deployed to Expo hosting at https://pennary.expo.app (owner chose it over Cloudflare).
 - "Made with (heart) by Varun Shukla" sign-off added to Today, Settings and the website footers. The name came from an earlier project of the owner's and still needs their confirmation.
 - Bank-message suggestions (version 1.3.0): a local Android module (`modules/sms-inbox`, read-only) reads the last week of the inbox; `src/lib/sms.ts` picks out payments; Today offers each as an expense to confirm or dismiss. Off by default, switched on in Settings with the READ_SMS permission. Schema v6 adds `sms_seen`. The parser is tested against typical Indian bank wordings, not against real messages, and the native module has only been compiled, never run.
+- Build 1.3.0 compiled, which proves the local SMS module builds. Owner then said SMS alone is unreliable (some payments send none), so version 1.4.0 adds three more routes, all feeding the same confirm-first flow:
+  - Payment-app notifications: `modules/pay-feed` has a notification listener that keeps only alerts from an allowlist of payment and bank apps that mention an amount. Switched on by the owner in Android's notification-access settings. Merged with SMS finds so one payment is offered once.
+  - Share to Pennary: the app is a share target for text; shared text opens the add sheet filled in.
+  - Statement import (`/import`): reads a CSV statement, leaves out lines already logged (same day and amount), and adds the chosen ones in one transaction. PDF and Excel are not supported.
+  - Verified in a browser: statement import, including a real fix to file reading that also affected restore. Not verified anywhere: the notification listener, the share target and SMS reading, which need the phone.
+- Settings wording cut to one short sentence per item. Statement import moved: a "Missed something?" row on Today under the day's list, a button at the top of All expenses, and its own section in Settings beside the other payment sources. These came after the 1.4.0 build started, so they reach installed apps as an over-the-air update.
+- Owner's standing instruction (2026-12-31): when a build completes, publish it as the GitHub release, redeploy the site and keep the site and README in step with it.
 - Queued by the owner: letting an AI agent use the app (in `phases.md`).
 - eas-cli 28.5.0 installed globally and `eas.json` added with a `preview` profile that builds an installable APK. Waiting on the owner to run `eas login`; then `eas init` and `eas build -p android --profile preview`.
 - Still to check on the phone: fonts, safe areas, back button, backup and restore, automatic backup to a folder, a reminder arriving, and the features built today.

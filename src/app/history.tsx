@@ -10,7 +10,7 @@ import { formatINR } from '@/lib/money';
 import type { Tx } from '@/lib/types';
 import { space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
-import { Empty, Field, ScreenHeader } from '@/ui/kit';
+import { Button, Empty, Field, ScreenHeader } from '@/ui/kit';
 import { useToday } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
 
@@ -68,6 +68,7 @@ export default function History() {
               <Text variant="caption" color="inkSoft">Tap an expense to change or delete it.</Text>
             </>
           ) : null}
+          <Button label="Add missing ones from a bank statement" kind="quiet" onPress={() => router.push('/import')} />
         </View>
       }
       ListEmptyComponent={

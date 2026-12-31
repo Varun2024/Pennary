@@ -60,6 +60,8 @@ type State = {
   settings: Settings;
   load: () => Promise<void>;
   addTx: (input: TxInput) => Promise<void>;
+  /** Adds several expenses together, such as lines chosen from a bank statement. */
+  addManyTx: (inputs: readonly TxInput[]) => Promise<void>;
   /** Logs your share of a bill you paid and records what each friend owes. `input.amount` is the whole bill. Returns your share. */
   addSplitTx: (input: TxInput, friends: readonly string[], myShare?: number) => Promise<number>;
   /** A friend paid: logs `input.amount` as your share and records that you owe them that much. */
@@ -114,6 +116,7 @@ function deviceSettings(settings: Settings): Record<string, string> {
 }
 
 const MAX_DISMISSED = 100;
+const MAX_IMPORT = 2_000;
 
 /** A stored list of keys. Anything unreadable counts as an empty list. */
 function parseKeys(raw: string | undefined): string[] {
@@ -222,6 +225,20 @@ export const useStore = create<State>((set, get) => {
       set((s) => ({
         txs: [...s.txs, { ...row, id }].sort(byNewest),
         noSpendDays: s.noSpendDays.filter((d) => d !== clean.day),
+      }));
+    },
+
+    addManyTx: async (inputs) => {
+      if (inputs.length === 0) return;
+      if (inputs.length > MAX_IMPORT) throw new Error(`Add at most ${MAX_IMPORT} expenses at a time.`);
+      const now = Date.now();
+      // Every line is checked before anything is written, so one bad line stops the whole import.
+      const rows = inputs.map((input, index) => ({ ...cleanTx(input), createdAt: now + index, billId: null, prevDue: null }));
+      const ids = await db.insertManyTx(rows);
+      const days = new Set(rows.map((row) => row.day));
+      set((s) => ({
+        txs: [...s.txs, ...rows.map((row, index) => ({ ...row, id: ids[index] ?? 0 }))].sort(byNewest),
+        noSpendDays: s.noSpendDays.filter((d) => !days.has(d)),
       }));
     },
 

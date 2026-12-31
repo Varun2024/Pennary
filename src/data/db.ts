@@ -256,6 +256,21 @@ export function settleIou(id: number): Promise<void> {
   });
 }
 
+/** Many expenses at once, such as an imported statement: all of them are saved, or none. */
+export function insertManyTx(txs: readonly NewTx[]): Promise<number[]> {
+  return write(async (db) => {
+    const ids: number[] = [];
+    await db.withTransactionAsync(async () => {
+      for (const tx of txs) {
+        const result = await db.runAsync(INSERT_TX, tx.amount, tx.categoryId, tx.note, tx.day, tx.createdAt, tx.billId, tx.prevDue);
+        ids.push(result.lastInsertRowId);
+        await db.runAsync(CLEAR_NO_SPEND, tx.day);
+      }
+    });
+    return ids;
+  });
+}
+
 export function updateTx(tx: Tx): Promise<void> {
   return write((db) =>
     db.withTransactionAsync(async () => {

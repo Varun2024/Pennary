@@ -2,7 +2,7 @@
   "expo": {
     "name": "Pennary",
     "slug": "pennary",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -21,6 +21,19 @@
       "allowBackup": true,
       "permissions": [
         "android.permission.READ_SMS"
+      ],
+      "intentFilters": [
+        {
+          "action": "SEND",
+          "category": [
+            "DEFAULT"
+          ],
+          "data": [
+            {
+              "mimeType": "text/plain"
+            }
+          ]
+        }
       ]
     },
     "web": {

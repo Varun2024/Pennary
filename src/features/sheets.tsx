@@ -166,7 +166,7 @@ function ExpenseSheet({ tx, prefill, onClosed }: { tx?: Tx; prefill?: ExpensePre
                 ? undefined
                 : () => {
                     // The bank message this came from is now handled and must not be offered again.
-                    if (prefill) void markSmsSeen(prefill.smsId).catch(() => undefined);
+                    if (prefill && prefill.smsId !== '') void markSmsSeen(prefill.smsId).catch(() => undefined);
                     celebrate({
                       heading: 'Logged',
                       title: note.trim() === '' ? picked.name : note.trim(),

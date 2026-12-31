@@ -2,11 +2,13 @@ import { PermissionsAndroid } from 'react-native';
 
 import { useStore } from '@/data/store';
 import { dayKey } from '@/lib/dates';
-import { parseBankSms } from '@/lib/sms';
+import { mergePayments, parseBankSms, type FoundPayment, type SmsPayment } from '@/lib/sms';
 
+import { PayFeed } from '../../modules/pay-feed';
 import { SmsInbox } from '../../modules/sms-inbox';
 
-export type SmsSuggestion = { id: string; amount: number; merchant: string; day: string };
+export type SmsSuggestion = FoundPayment;
+export type NotificationAccess = 'on' | 'off' | 'unsupported';
 
 const LOOKBACK_DAYS = 7;
 const MAX_MESSAGES = 300;
@@ -27,27 +29,61 @@ export async function turnOnSms(): Promise<void> {
   await useStore.getState().setSmsOn(true);
 }
 
-/**
- * Payment messages from the last week that have not been handled yet, newest first. A message
- * is left out once it was added or dismissed, or when an expense of the same amount already
- * exists on the same day, which usually means it was logged by hand.
- */
-export async function scanSms(): Promise<SmsSuggestion[]> {
-  const { settings, smsSeen, txs } = useStore.getState();
-  if (!SmsInbox || !settings.smsOn) return [];
-  const granted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_SMS);
-  if (!granted) return [];
-  const messages = await SmsInbox.readSince(Date.now() - LOOKBACK_DAYS * 86_400_000, MAX_MESSAGES);
-  const seen = new Set(smsSeen);
-  const found: SmsSuggestion[] = [];
-  for (const message of messages) {
-    if (found.length >= MAX_SUGGESTIONS) break;
-    if (seen.has(message.id)) continue;
-    const payment = parseBankSms(message.body);
-    if (!payment) continue;
-    const day = dayKey(new Date(message.date));
-    if (txs.some((tx) => tx.day === day && tx.amount === payment.amount)) continue;
-    found.push({ id: message.id, amount: payment.amount, merchant: payment.merchant, day });
+export function notificationAccess(): NotificationAccess {
+  if (!PayFeed) return 'unsupported';
+  try {
+    return PayFeed.isListening() ? 'on' : 'off';
+  } catch {
+    return 'unsupported';
   }
-  return found;
+}
+
+export function openNotificationAccess(): void {
+  if (!PayFeed) throw new Error('This build cannot read payment notifications. Install the latest Pennary APK.');
+  PayFeed.openListenerSettings();
+}
+
+async function fromMessages(): Promise<FoundPayment[]> {
+  if (!SmsInbox || !useStore.getState().settings.smsOn) return [];
+  if (!(await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.READ_SMS))) return [];
+  const messages = await SmsInbox.readSince(Date.now() - LOOKBACK_DAYS * 86_400_000, MAX_MESSAGES);
+  return messages.flatMap((message) => {
+    const payment = parseBankSms(message.body);
+    return payment ? [{ id: `s:${message.id}`, ...payment, day: dayKey(new Date(message.date)) }] : [];
+  });
+}
+
+function fromNotifications(): FoundPayment[] {
+  if (notificationAccess() !== 'on' || !PayFeed) return [];
+  return PayFeed.readNotifications().flatMap((note) => {
+    const payment = parseBankSms(note.body);
+    return payment ? [{ id: `n:${note.id}`, ...payment, day: dayKey(new Date(note.date)) }] : [];
+  });
+}
+
+/**
+ * Payments from the last week, found in bank messages and payment-app notifications, that have
+ * not been handled yet. One is left out once it was added or dismissed, or when an expense of
+ * the same amount already exists on the same day, which usually means it was logged by hand.
+ */
+export async function scanPayments(): Promise<SmsSuggestion[]> {
+  const { smsSeen, txs } = useStore.getState();
+  const seen = new Set(smsSeen);
+  // Notifications first: they usually name the payee, which a bank text often leaves out.
+  const found = [...fromNotifications(), ...(await fromMessages())].filter((item) => !seen.has(item.id));
+  return mergePayments(found)
+    .filter((item) => !txs.some((tx) => tx.day === item.day && tx.amount === item.amount))
+    .slice(0, MAX_SUGGESTIONS);
+}
+
+export function takeSharedPayment(): { text: string; payment: SmsPayment | null } | null {
+  if (!PayFeed) return null;
+  let text: string | null = null;
+  try {
+    text = PayFeed.takeSharedText();
+  } catch {
+    return null;
+  }
+  if (text === null || text.trim() === '') return null;
+  return { text, payment: parseBankSms(text) };
 }

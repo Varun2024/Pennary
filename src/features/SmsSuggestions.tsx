@@ -10,9 +10,9 @@ import { Button } from '@/ui/kit';
 import { Text } from '@/ui/Text';
 import { attempt, useUi } from '@/ui/uiStore';
 
-import { scanSms, type SmsSuggestion } from './sms';
+import { scanPayments, type SmsSuggestion } from './sms';
 
-/** Payments found in bank messages, offered one by one. Nothing is logged until the person confirms it. */
+/** Payments found in bank messages and payment-app notifications, offered one by one. Nothing is logged until the person confirms it. */
 export function SmsSuggestions({ today }: { today: string }) {
   const theme = useTheme();
   const smsOn = useStore((s) => s.settings.smsOn);
@@ -23,10 +23,9 @@ export function SmsSuggestions({ today }: { today: string }) {
   const [found, setFound] = useState<SmsSuggestion[]>([]);
 
   useEffect(() => {
-    if (!smsOn) return;
     let live = true;
     const scan = () => {
-      scanSms()
+      scanPayments()
         .then((list) => {
           if (live) setFound(list);
         })
@@ -43,11 +42,11 @@ export function SmsSuggestions({ today }: { today: string }) {
     };
   }, [smsOn, smsSeen, txs]);
 
-  if (!smsOn || found.length === 0) return null;
+  if (found.length === 0) return null;
 
   return (
     <View style={styles.section}>
-      <Text variant="heading">From your bank messages</Text>
+      <Text variant="heading">Payments Pennary noticed</Text>
       {found.map((item) => (
         <View key={item.id} style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.line }]}>
           <View style={styles.row}>

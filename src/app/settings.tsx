@@ -7,7 +7,7 @@ import { chooseBackupFolder, stopAutoBackup } from '@/features/autoBackup';
 import { exportBackup, exportCsv, restoreFromPickedFile } from '@/features/backupFiles';
 import { turnOffLock, turnOnLock } from '@/features/lock';
 import { turnOffReminders, turnOnReminders } from '@/features/reminders';
-import { turnOnSms } from '@/features/sms';
+import { notificationAccess, openNotificationAccess, turnOnSms } from '@/features/sms';
 import { formatINR } from '@/lib/money';
 import type { ThemePref } from '@/lib/types';
 import { radius, space } from '@/theme/tokens';
@@ -33,6 +33,8 @@ export default function Settings() {
   const setTheme = useStore((s) => s.setTheme);
   const setCategoryArchived = useStore((s) => s.setCategoryArchived);
   const setSmsOn = useStore((s) => s.setSmsOn);
+  // Read on each render: the switch lives in Android's settings, so it can change while Pennary is in the background.
+  const access = notificationAccess();
   const limitTotal = categories.reduce((sum, c) => sum + (c.archived ? 0 : c.budget), 0);
   const notify = useUi((s) => s.notify);
   const [restoreArmed, setRestoreArmed] = useState(false);
@@ -101,7 +103,7 @@ export default function Settings() {
       <View style={styles.section}>
         <Text variant="heading">Bill reminders</Text>
         <Text variant="caption" color="inkSoft">
-          A notification at 9 in the morning the day before each bill is due, and again on the day.
+          A reminder at 9 am the day before a bill is due, and on the day.
         </Text>
         <View style={styles.wrap}>
           <Chip label="On" selected={settings.reminders} onPress={() => void attempt(turnOnReminders)} />
@@ -112,7 +114,7 @@ export default function Settings() {
       <View style={styles.section}>
         <Text variant="heading">Bank messages</Text>
         <Text variant="caption" color="inkSoft">
-          Pennary can read payment messages from your bank and offer them on the Today screen as expenses to confirm. Messages are read on this phone only and never sent anywhere. Nothing is logged until you tap Add.
+          Finds payments in your bank&apos;s texts and offers them on Today to confirm. Read on this phone only.
         </Text>
         <View style={styles.wrap}>
           <Chip label="On" selected={settings.smsOn} onPress={() => void (settings.smsOn ? undefined : attempt(turnOnSms, 'Bank messages are on'))} />
@@ -121,9 +123,41 @@ export default function Settings() {
       </View>
 
       <View style={styles.section}>
+        <Text variant="heading">Payment notifications</Text>
+        <Text variant="caption" color="inkSoft">
+          Catches payments that send no text, from apps like Google Pay, PhonePe and Paytm. Every other app is ignored.
+        </Text>
+        <Text variant="label">{access === 'on' ? 'On' : access === 'off' ? 'Off' : 'Needs the installed Android app'}</Text>
+        {access === 'unsupported' ? null : (
+          <Button
+            label={access === 'on' ? 'Manage in Android settings' : 'Turn on in Android settings'}
+            kind="quiet"
+            onPress={() => void attempt(async () => openNotificationAccess())}
+          />
+        )}
+      </View>
+
+      <View style={styles.section}>
+        <Text variant="heading">Bank statement</Text>
+        <Text variant="caption" color="inkSoft">The complete record. Import it now and then to catch anything the alerts missed.</Text>
+        <Pressy
+          label="Import a bank statement. Add the expenses you have not logged"
+          sink={0.98}
+          onPress={() => router.push('/import')}
+          style={[styles.row, { backgroundColor: theme.surface, borderColor: theme.line }]}
+        >
+          <View style={{ flex: 1 }}>
+            <Text variant="bodyStrong">Import a bank statement</Text>
+            <Text variant="caption" color="inkSoft">Add missed expenses from a CSV statement</Text>
+          </View>
+          <Icon name="forward" color={theme.ink} size={18} />
+        </Pressy>
+      </View>
+
+      <View style={styles.section}>
         <Text variant="heading">App lock</Text>
         <Text variant="caption" color="inkSoft">
-          Ask for your fingerprint, face or phone screen lock when Pennary opens, and after it has been closed for half a minute.
+          Unlock with your fingerprint or screen lock each time Pennary opens.
         </Text>
         <View style={styles.wrap}>
           <Chip label="On" selected={settings.lock} onPress={() => void (settings.lock ? undefined : attempt(turnOnLock, 'App lock is on'))} />
@@ -134,9 +168,9 @@ export default function Settings() {
       <View style={styles.section}>
         <Text variant="heading">Categories</Text>
         <Text variant="caption" color="inkSoft">
-          Tap a category to set a monthly limit. Hidden categories stay on past expenses but leave the add screen.
+          Tap a category to set a limit or rename it. Hidden ones stay on past expenses.
           {limitTotal > 0 && settings.budget > 0
-            ? ` Your limits add up to ${formatINR(limitTotal)} of your ${formatINR(settings.budget)} budget.`
+            ? ` Limits total ${formatINR(limitTotal)} of your ${formatINR(settings.budget)} budget.`
             : ''}
         </Text>
         <View>
@@ -155,7 +189,7 @@ export default function Settings() {
                   {category.name}
                 </Text>
                 <Text variant="caption" color="inkSoft">
-                  {category.budget > 0 ? `${formatINR(category.budget)} a month` : 'No limit. Tap to set one'}
+                  {category.budget > 0 ? `${formatINR(category.budget)} a month` : 'No limit'}
                 </Text>
               </Pressy>
               <Pressy
@@ -174,8 +208,8 @@ export default function Settings() {
       <View style={styles.section}>
         <Text variant="heading">Your data</Text>
         <Text color="inkSoft">
-          Everything you log is stored on this phone and is never sent anywhere. Pennary has no account and works without internet; it only goes online to check for its own updates.
-          Uninstalling the app deletes it, so save a backup file somewhere safe now and then.
+          Stored on this phone only and never uploaded. Pennary works offline.
+          Uninstalling deletes it, so keep a backup.
         </Text>
         <Pressy
           label="Expense history. See, search and change every expense"
@@ -185,7 +219,7 @@ export default function Settings() {
         >
           <View style={{ flex: 1 }}>
             <Text variant="bodyStrong">Expense history</Text>
-            <Text variant="caption" color="inkSoft">See, search, change or delete any expense</Text>
+            <Text variant="caption" color="inkSoft">Search, change or delete any expense</Text>
           </View>
           <Icon name="forward" color={theme.ink} size={18} />
         </Pressy>
@@ -195,9 +229,9 @@ export default function Settings() {
           <Text variant="caption" color="inkSoft">
             {autoOn
               ? savedAt && !Number.isNaN(savedAt.getTime())
-                ? `A backup file in your chosen folder is rewritten after every change. Last saved ${savedAt.toLocaleString()}.`
-                : 'A backup file in your chosen folder is rewritten after every change. It will be saved after your next change.'
-              : 'Choose a folder on your phone, such as Documents. Pennary keeps a backup file there that survives uninstalling the app. After reinstalling, restore from that file.'}
+                ? `Saved to your folder after every change. Last saved ${savedAt.toLocaleString()}.`
+                : 'Saved to your folder after every change.'
+              : 'Keeps a backup file in a folder you choose, so your data survives a reinstall.'}
           </Text>
           <Button
             label={autoOn ? 'Change the backup folder' : 'Choose a backup folder'}
@@ -209,7 +243,7 @@ export default function Settings() {
         </View>
 
         <Button label="Save a backup file" kind="quiet" disabled={working} onPress={() => void run(exportBackup)} />
-        <Button label="Export expenses as a spreadsheet (CSV)" kind="quiet" disabled={working} onPress={() => void run(exportCsv)} />
+        <Button label="Export expenses (CSV)" kind="quiet" disabled={working} onPress={() => void run(exportCsv)} />
         <Button
           label={restoreArmed ? 'Tap again to choose a backup file' : 'Restore from a backup file'}
           kind="danger"
@@ -225,7 +259,7 @@ export default function Settings() {
         />
         {restoreArmed ? (
           <Text variant="caption" color="bad" accessibilityLiveRegion="polite">
-            Restoring replaces everything on this phone with the contents of the backup. Save a backup of today first if you might want it.
+            This replaces everything on this phone with the backup.
           </Text>
         ) : null}
         <Button
@@ -243,7 +277,7 @@ export default function Settings() {
         />
         {eraseArmed ? (
           <Text variant="caption" color="bad" accessibilityLiveRegion="polite">
-            This deletes every expense, bill, goal, split and setting on this phone and cannot be undone. Backup files you saved earlier are not touched.
+            Deletes everything on this phone for good. Saved backup files are not touched.
           </Text>
         ) : null}
       </View>

@@ -27,7 +27,8 @@ import { NOTES, noteForDay } from './notes';
 import { monthRecap } from './recap';
 import { planReminders } from './reminders';
 import { findRepeats, repeatKey } from './repeats';
-import { parseBankSms } from './sms';
+import { mergePayments, parseBankSms } from './sms';
+import { parseCsv, parseStatement, parseStatementAmount, parseStatementDate, unloggedRows } from './statement';
 import { listNames, parseFriends, parseRupees, splitShares } from './split';
 import type { Tx } from './types';
 
@@ -737,5 +738,93 @@ describe('bank message parsing', () => {
     expect(parseBankSms('Hi, are we still on for dinner? I paid last time.')).toBeNull();
     expect(parseBankSms('')).toBeNull();
     expect(parseBankSms('Rs 0 debited from your account.')).toBeNull();
+  });
+});
+
+describe('payment notifications and merging', () => {
+  test('reads the wordings payment apps use in notifications', () => {
+    expect(parseBankSms('Google Pay. You paid ₹450.00 to Swiggy')).toEqual({ amount: 450_00, merchant: 'Swiggy' });
+    expect(parseBankSms('PhonePe. Payment of ₹120 to Ramesh Kumar successful')).toEqual({ amount: 120_00, merchant: 'Ramesh Kumar' });
+    expect(parseBankSms('Paytm. Payment of ₹50 to Metro failed')).toBeNull();
+    // Money coming in is not an expense.
+    expect(parseBankSms('Google Pay. Asha paid you ₹300')).toBeNull();
+  });
+
+  test('the same payment seen by text and by notification is offered once, keeping the payee', () => {
+    const merged = mergePayments([
+      { id: 's:1', amount: 450_00, merchant: '', day: '2026-12-31' },
+      { id: 'n:9', amount: 450_00, merchant: 'Swiggy', day: '2026-12-31' },
+      { id: 's:2', amount: 450_00, merchant: 'Zomato', day: '2026-12-31' },
+      { id: 's:3', amount: 450_00, merchant: 'Swiggy', day: '2026-12-30' },
+    ]);
+    expect(merged.map((p) => [p.id, p.merchant])).toEqual([['s:1', 'Swiggy'], ['s:2', 'Zomato'], ['s:3', 'Swiggy']]);
+  });
+});
+
+describe('statement import', () => {
+  test('csv cells keep commas, quotes and line breaks that are inside quotes', () => {
+    expect(parseCsv('a,"b, c","say ""hi""",d\r\n1,"two\nlines",3,4\n')).toEqual([['a', 'b, c', 'say "hi"', 'd'], ['1', 'two\nlines', '3', '4']]);
+  });
+
+  test('dates are read day first, in the forms banks use', () => {
+    expect(parseStatementDate('31/12/2026')).toBe('2026-12-31');
+    expect(parseStatementDate('05-01-27')).toBe('2027-01-05');
+    expect(parseStatementDate('31-Dec-2026')).toBe('2026-12-31');
+    expect(parseStatementDate('3 January 2027')).toBe('2027-01-03');
+    expect(parseStatementDate('2026-12-31 14:05:00')).toBe('2026-12-31');
+    expect(parseStatementDate('31/02/2026')).toBeNull();
+    expect(parseStatementDate('Opening balance')).toBeNull();
+  });
+
+  test('amounts lose their symbols and keep their sign', () => {
+    expect(parseStatementAmount('1,234.50')).toBe(1_234_50);
+    expect(parseStatementAmount('₹ 99')).toBe(99_00);
+    expect(parseStatementAmount('(250.00)')).toBe(-250_00);
+    expect(parseStatementAmount('-45.5')).toBe(-45_50);
+    expect(parseStatementAmount('300.00 Dr')).toBe(300_00);
+    expect(parseStatementAmount('')).toBeNull();
+    expect(parseStatementAmount('N/A')).toBeNull();
+  });
+
+  test('reads a statement with separate debit and credit columns, skipping preamble and credits', () => {
+    const csv = [
+      'Account statement for XXXX1234,,,,',
+      'Date,Narration,Chq/Ref No,Withdrawal Amt,Deposit Amt,Closing Balance',
+      '30/12/26,UPI-SWIGGY-swiggy@icici,123,450.00,,"12,000.00"',
+      '30/12/26,SALARY ACME,,,"50,000.00","62,000.00"',
+      '31/12/26,"POS DECATHLON, BLR",456,"2,300.00",,"59,700.00"',
+      'Closing balance,,,,,',
+    ].join('\n');
+    expect(parseStatement(csv)).toEqual({
+      rows: [
+        { day: '2026-12-30', amount: 450_00, description: 'UPI-SWIGGY-swiggy@icici' },
+        { day: '2026-12-31', amount: 2_300_00, description: 'POS DECATHLON, BLR' },
+      ],
+      skipped: 1,
+    });
+  });
+
+  test('reads a single amount column with a debit or credit marker', () => {
+    const csv = 'Txn Date,Description,Amount,Dr/Cr\n31-12-2026,Metro card,120.00,DR\n31-12-2026,Refund,50.00,CR\n';
+    expect(parseStatement(csv).rows).toEqual([{ day: '2026-12-31', amount: 120_00, description: 'Metro card' }]);
+  });
+
+  test('reads signed amounts, taking the negatives as money out', () => {
+    const csv = 'Date,Details,Amount\n2026-12-30,Coffee,-180.00\n2026-12-30,Cashback,25.00\n';
+    expect(parseStatement(csv).rows).toEqual([{ day: '2026-12-30', amount: 180_00, description: 'Coffee' }]);
+  });
+
+  test('refuses files it cannot interpret instead of guessing', () => {
+    expect(() => parseStatement('hello,world\n1,2\n')).toThrow('does not look like a bank statement');
+    expect(() => parseStatement('Date,Details,Amount\n2026-12-30,Coffee,180.00\n')).toThrow('does not say which amounts are money out');
+  });
+
+  test('only lines not already in the diary are offered, one expense per line', () => {
+    const rows = [
+      { day: '2026-12-30', amount: 450_00, description: 'a' },
+      { day: '2026-12-30', amount: 450_00, description: 'b' },
+      { day: '2026-12-31', amount: 99_00, description: 'c' },
+    ];
+    expect(unloggedRows(rows, [tx('2026-12-30', 450)]).map((r) => r.description)).toEqual(['b', 'c']);
   });
 });

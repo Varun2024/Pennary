@@ -33,7 +33,7 @@
 
     <main id="main" class="doc">
       <h1>Privacy policy</h1>
-      <p class="fineprint">Last updated 31 December 2026. This describes Pennary version 1.3 and this website.</p>
+      <p class="fineprint">Last updated 31 December 2026. This describes Pennary version 1.4 and this website.</p>
 
       <h2>The short version</h2>
       <p>
@@ -83,7 +83,14 @@
           <strong>Fingerprint, face or screen lock:</strong> only if you turn on the app lock. Android does the checking and
           tells Pennary yes or no. Pennary never sees or stores your fingerprint, face or PIN.
         </li>
-        <li><strong>Files:</strong> only the folder or file you pick yourself when backing up or restoring.</li>
+        <li><strong>Files:</strong> only the folder or file you pick yourself when backing up, restoring or importing a bank statement. A statement is read on your phone and only the lines you choose are saved.</li>
+        <li>
+          <strong>Notification access (optional, off by default):</strong> if you switch it on in Android's settings,
+          Pennary notes the title and text of notifications from payment and banking apps that mention an amount, keeps
+          at most the last week of them on your phone, and offers them as expenses for you to confirm. Notifications from
+          every other app are ignored. Nothing is sent anywhere, and you can switch access off in Android's settings.
+        </li>
+        <li><strong>Shared text:</strong> if you share text to Pennary from another app, it is read once to find a payment amount and is not stored.</li>
         <li>
           <strong>SMS (optional, off by default):</strong> if you turn on "Bank messages", Pennary reads the text messages
           on your phone to find payment alerts from your bank and offers them as expenses for you to confirm. The reading
