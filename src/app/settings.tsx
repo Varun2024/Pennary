@@ -1,4 +1,6 @@
+import Constants from 'expo-constants';
 import { router } from 'expo-router';
+import * as Updates from 'expo-updates';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -289,6 +291,11 @@ export default function Settings() {
       </View>
 
       <MadeBy />
+      {/* Shows which version is running, and whether it arrived as an over-the-air update. */}
+      <Text variant="caption" color="inkSoft" center style={{ marginTop: space.xs }}>
+        Version {Constants.expoConfig?.version ?? 'unknown'}
+        {Updates.isEmbeddedLaunch ? '' : ', updated over the air'}
+      </Text>
     </Screen>
   );
 }
