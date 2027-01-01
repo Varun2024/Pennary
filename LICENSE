@@ -1,0 +1,21 @@
+Copyright (c) 2026-2027 Varun Shukla. All rights reserved.
+
+Pennary, its source code, design, artwork, the mascot Penn and the Pennary name
+are the property of the copyright holder.
+
+You may view this repository and install the published app for your own
+personal use. No other rights are granted. In particular, without written
+permission from the copyright holder you may not:
+
+  - copy, modify or redistribute the source code or any part of it;
+  - publish the app, or a modified version of it, on any store or site;
+  - use the Pennary name, the app icon or the mascot for another product.
+
+Third-party libraries used by Pennary remain under their own licences, which
+are listed with each package.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.

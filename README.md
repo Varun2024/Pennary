@@ -89,3 +89,7 @@ npx @expo/agent-cli lint
 ## How it is made
 
 Expo SDK 58, React Native and TypeScript, with expo-router, Reanimated, react-native-svg, expo-sqlite and zustand. Every component, chart and icon is drawn for this app; there is no UI kit and no icon library. Money is stored as whole paise, and the rules for budgets, bills and splits are plain functions with tests.
+
+## Licence
+
+All rights reserved. You are welcome to read the code and install the app for your own use; copying, reusing or republishing it needs written permission. See [LICENSE](LICENSE).
