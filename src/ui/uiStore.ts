@@ -3,8 +3,8 @@ import { create } from 'zustand';
 import { describeError } from '@/data/store';
 import type { Bill, Goal, Tx } from '@/lib/types';
 
-/** Values to start the add-expense sheet with. `smsId` names the message or notification it came from, or is empty for shared text. */
-export type ExpensePrefill = { amount: number; note: string; day: string; smsId: string };
+/** Values to start the add-expense sheet with. `smsId` names the message or notification it came from, or is empty for shared text and links. */
+export type ExpensePrefill = { amount: number; note: string; day: string; smsId: string; categoryId?: number | null };
 
 export type SheetState =
   | { kind: 'expense'; tx?: Tx; prefill?: ExpensePrefill }

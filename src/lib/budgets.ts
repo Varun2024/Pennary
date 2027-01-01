@@ -1,3 +1,4 @@
+import { cycleRange } from './dates';
 import type { Category, Tx } from './types';
 
 /** From this share of a limit onward, a category counts as running low. */
@@ -24,10 +25,12 @@ export function categoryLimits(
   categories: readonly Pick<Category, 'id' | 'name' | 'budget' | 'archived'>[],
   txs: readonly Pick<Tx, 'amount' | 'categoryId' | 'day'>[],
   month: string,
+  startDay = 1,
 ): CategoryLimit[] {
+  const { start, end } = cycleRange(month, startDay);
   const spentBy = new Map<number, number>();
   for (const tx of txs) {
-    if (tx.day.startsWith(month)) spentBy.set(tx.categoryId, (spentBy.get(tx.categoryId) ?? 0) + tx.amount);
+    if (tx.day >= start && tx.day <= end) spentBy.set(tx.categoryId, (spentBy.get(tx.categoryId) ?? 0) + tx.amount);
   }
   return categories
     .filter((category) => category.budget > 0 && !category.archived)

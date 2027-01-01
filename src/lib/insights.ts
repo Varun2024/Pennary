@@ -1,15 +1,20 @@
 import { reservedBy } from './bills';
-import { addDays, diffDays, monthEnd, monthLength, monthOf, shiftMonth } from './dates';
+import { addDays, cycleOf, cycleRange, diffDays, shiftMonth } from './dates';
 import type { Bill, Tx } from './types';
 
 const sum = (txs: readonly Tx[]) => txs.reduce((total, tx) => total + tx.amount, 0);
 
-export function txsInMonth(txs: readonly Tx[], month: string): Tx[] {
-  return txs.filter((tx) => tx.day.startsWith(month));
+/**
+ * Every "month" here is a budget month: it starts on `startDay` of the calendar month it is
+ * named after (see `cycleRange`). With the default start day of 1 it is the calendar month.
+ */
+export function txsInMonth(txs: readonly Tx[], month: string, startDay = 1): Tx[] {
+  const { start, end } = cycleRange(month, startDay);
+  return txs.filter((tx) => tx.day >= start && tx.day <= end);
 }
 
-export function monthSpend(txs: readonly Tx[], month: string): number {
-  return sum(txsInMonth(txs, month));
+export function monthSpend(txs: readonly Tx[], month: string, startDay = 1): number {
+  return sum(txsInMonth(txs, month, startDay));
 }
 
 export function daySpend(txs: readonly Tx[], day: string): number {
@@ -23,7 +28,7 @@ export type SafeToSpend = {
   allowance: number;
   spentToday: number;
   spentMonth: number;
-  /** Unpaid bills falling due by month end, held back from the allowance. */
+  /** Unpaid bills falling due by the end of the budget month, held back from the allowance. */
   reserved: number;
   /** Budget minus month spend minus reserved bills. */
   monthLeft: number;
@@ -31,18 +36,19 @@ export type SafeToSpend = {
 };
 
 /**
- * Splits what remains of the monthly budget evenly over the days left, today included,
- * after holding back bills that still have to be paid this month.
+ * Splits what remains of the monthly budget evenly over the days left in the budget month,
+ * today included, after holding back bills that still have to be paid before it ends.
  */
 export function safeToSpend(
   budget: number,
   txs: readonly Tx[],
   bills: readonly Pick<Bill, 'amount' | 'nextDue' | 'every' | 'unit'>[],
   today: string,
+  startDay = 1,
 ): SafeToSpend {
-  const month = monthOf(today);
-  const end = monthEnd(month);
-  const spentMonth = monthSpend(txs, month);
+  const month = cycleOf(today, startDay);
+  const { end } = cycleRange(month, startDay);
+  const spentMonth = monthSpend(txs, month, startDay);
   const spentToday = daySpend(txs, today);
   const reserved = reservedBy(bills, today, end);
   const daysLeft = diffDays(today, end) + 1;
@@ -73,9 +79,9 @@ export function keptOfIncome(income: number, spent: number): Kept | null {
 
 export type CategoryShare = { categoryId: number; total: number; share: number };
 
-export function categoryBreakdown(txs: readonly Tx[], month: string): CategoryShare[] {
+export function categoryBreakdown(txs: readonly Tx[], month: string, startDay = 1): CategoryShare[] {
   const totals = new Map<number, number>();
-  for (const tx of txsInMonth(txs, month)) {
+  for (const tx of txsInMonth(txs, month, startDay)) {
     totals.set(tx.categoryId, (totals.get(tx.categoryId) ?? 0) + tx.amount);
   }
   const grand = [...totals.values()].reduce((a, b) => a + b, 0);
@@ -84,11 +90,12 @@ export function categoryBreakdown(txs: readonly Tx[], month: string): CategorySh
     .sort((a, b) => b.total - a.total || a.categoryId - b.categoryId);
 }
 
-/** One total per day of the month, index 0 is the 1st. */
-export function dailySeries(txs: readonly Tx[], month: string): number[] {
-  const series = new Array<number>(monthLength(month)).fill(0);
-  for (const tx of txsInMonth(txs, month)) {
-    const index = Number(tx.day.slice(8, 10)) - 1;
+/** One total per day of the month, index 0 is its first day. */
+export function dailySeries(txs: readonly Tx[], month: string, startDay = 1): number[] {
+  const { start, end } = cycleRange(month, startDay);
+  const series = new Array<number>(diffDays(start, end) + 1).fill(0);
+  for (const tx of txsInMonth(txs, month, startDay)) {
+    const index = diffDays(start, tx.day);
     series[index] = (series[index] ?? 0) + tx.amount;
   }
   return series;
@@ -97,13 +104,15 @@ export function dailySeries(txs: readonly Tx[], month: string): number[] {
 export type MonthCompare = { current: number; previous: number; throughDay: number };
 
 /** Spend so far this month against the same number of days last month. */
-export function monthToDateCompare(txs: readonly Tx[], today: string): MonthCompare {
-  const month = monthOf(today);
-  const prev = shiftMonth(month, -1);
-  const throughDay = Number(today.slice(8, 10));
-  const upTo = (m: string) =>
-    sum(txsInMonth(txs, m).filter((tx) => Number(tx.day.slice(8, 10)) <= throughDay));
-  return { current: upTo(month), previous: upTo(prev), throughDay };
+export function monthToDateCompare(txs: readonly Tx[], today: string, startDay = 1): MonthCompare {
+  const month = cycleOf(today, startDay);
+  // Counted from the first day of the budget month, so day 1 is the day it started.
+  const throughDay = diffDays(cycleRange(month, startDay).start, today) + 1;
+  const upTo = (m: string) => {
+    const { start } = cycleRange(m, startDay);
+    return sum(txsInMonth(txs, m, startDay).filter((tx) => diffDays(start, tx.day) < throughDay));
+  };
+  return { current: upTo(month), previous: upTo(shiftMonth(month, -1)), throughDay };
 }
 
 /**

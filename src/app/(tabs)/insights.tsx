@@ -5,7 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useStore } from '@/data/store';
 import { categoryOf } from '@/features/TxRow';
 import { categoryLimits, limitFor } from '@/lib/budgets';
-import { monthLabel, monthOf, parts, shiftMonth, shortDate, toKey } from '@/lib/dates';
+import { addDays, cycleOf, cycleRange, diffDays, inPeriod, monthLabel, periodLabel, recapName, shiftMonth, shortDate } from '@/lib/dates';
 import { categoryBreakdown, dailySeries, keptOfIncome, monthSpend, monthToDateCompare } from '@/lib/insights';
 import { formatINR } from '@/lib/money';
 import { radius, space } from '@/theme/tokens';
@@ -24,7 +24,8 @@ const MONTHS_SHOWN = 12;
 export default function Insights() {
   const theme = useTheme();
   const today = useToday();
-  const thisMonth = monthOf(today);
+  const start = useStore((s) => s.settings.budgetStart);
+  const thisMonth = cycleOf(today, start);
   // Months back from the current one, so the screen follows the calendar if left open past month end.
   const [back, setBack] = useState(0);
   const month = shiftMonth(thisMonth, -back);
@@ -35,12 +36,13 @@ export default function Insights() {
 
   const isCurrent = month === thisMonth;
   const income = useStore((s) => s.settings.income);
-  const total = monthSpend(txs, month);
-  const breakdown = categoryBreakdown(txs, month);
+  const range = cycleRange(month, start);
+  const total = monthSpend(txs, month, start);
+  const breakdown = categoryBreakdown(txs, month, start);
   const kept = keptOfIncome(income, total);
-  const series = dailySeries(txs, month);
-  const todayIndex = parts(today).d - 1;
-  const saved = goalEntries.filter((e) => e.day.startsWith(month)).reduce((sum, e) => sum + e.amount, 0);
+  const series = dailySeries(txs, month, start);
+  const todayIndex = diffDays(range.start, today);
+  const saved = goalEntries.filter((e) => e.day >= range.start && e.day <= range.end).reduce((sum, e) => sum + e.amount, 0);
 
   const head = breakdown.slice(0, MAX_SLICES);
   const rest = breakdown.slice(MAX_SLICES).reduce((sum, row) => sum + row.total, 0);
@@ -51,11 +53,10 @@ export default function Insights() {
   }));
   if (rest > 0) slices.push({ key: 'rest', value: rest, color: theme.line });
 
-  const limits = categoryLimits(categories, txs, month);
+  const limits = categoryLimits(categories, txs, month, start);
   const top = breakdown[0];
   const peak = series.reduce((best, value, index) => (value > (series[best] ?? 0) ? index : best), 0);
   const peakValue = series[peak] ?? 0;
-  const [year, monthNumber] = [Number(month.slice(0, 4)), Number(month.slice(5, 7))];
 
   return (
     <Screen tabbed>
@@ -64,16 +65,16 @@ export default function Insights() {
       {/* Months as named chips, newest first: arrows here read as "go back" rather than "change month". */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.months} contentContainerStyle={styles.monthRow}>
         {Array.from({ length: MONTHS_SHOWN }, (_, i) => i).map((i) => (
-          <Chip key={i} label={i === 0 ? 'This month' : monthLabel(shiftMonth(thisMonth, -i))} selected={i === back} onPress={() => setBack(i)} />
+          <Chip key={i} label={i === 0 ? 'This month' : start === 1 ? monthLabel(shiftMonth(thisMonth, -i)) : `From ${shortDate(cycleRange(shiftMonth(thisMonth, -i), start).start)}`} selected={i === back} onPress={() => setBack(i)} />
         ))}
       </ScrollView>
-      <Text variant="heading" accessibilityLiveRegion="polite" style={{ marginBottom: space.md }}>{monthLabel(month, true)}</Text>
+      <Text variant="heading" accessibilityLiveRegion="polite" style={{ marginBottom: space.md }}>{periodLabel(month, start, true)}</Text>
 
       {total === 0 ? (
         <Empty
           icon="chart"
           mascot="sleepy"
-          title={`Nothing logged in ${monthLabel(month)}`}
+          title={`Nothing logged ${inPeriod(month, start)}`}
           body={isCurrent ? 'Add an expense with the lime button and this page starts filling in.' : 'Step to another month, or add a past expense from the lime button.'}
         />
       ) : (
@@ -96,7 +97,7 @@ export default function Insights() {
 
           {isCurrent ? null : (
             <Button
-              label={`Play the ${monthLabel(month, true).split(' ')[0]} recap`}
+              label={`Play the ${recapName(month, start)}`}
               kind="quiet"
               style={{ marginTop: space.lg }}
               onPress={() => router.push({ pathname: '/recap', params: { month } })}
@@ -156,7 +157,7 @@ export default function Insights() {
           <View style={[styles.block, styles.panel, { backgroundColor: theme.surface, borderColor: theme.line }]}>
             <Text variant="heading">Which days cost the most?</Text>
             <Text variant="caption" color="inkSoft">
-              Biggest day: {shortDate(toKey(year, monthNumber, peak + 1))}, {formatINR(peakValue)}
+              Biggest day: {shortDate(addDays(range.start, peak))}, {formatINR(peakValue)}
             </Text>
             <View style={{ marginTop: space.lg }}>
               <Bars values={series} highlight={isCurrent ? todayIndex : undefined} lastIndex={isCurrent ? todayIndex : series.length - 1} />
@@ -176,7 +177,8 @@ export default function Insights() {
 function Compare({ today }: { today: string }) {
   const theme = useTheme();
   const txs = useStore((s) => s.txs);
-  const { current, previous, throughDay } = monthToDateCompare(txs, today);
+  const start = useStore((s) => s.settings.budgetStart);
+  const { current, previous, throughDay } = monthToDateCompare(txs, today, start);
   if (previous === 0) return null;
   const delta = current - previous;
   if (delta === 0) {

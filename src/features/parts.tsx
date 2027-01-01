@@ -1,6 +1,6 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 
-import { addDays, relativeDay } from '@/lib/dates';
+import { addDays, MAX_START_DAY, ordinal, relativeDay } from '@/lib/dates';
 import { keypadDisplay, keypadPress } from '@/lib/money';
 import type { Category } from '@/lib/types';
 import { CATEGORY_COLORS, radius, space } from '@/theme/tokens';
@@ -103,6 +103,29 @@ export function DayStepper({ day, today, onChange, min, max }: DayStepperProps) 
       </View>
       {step(1, 'forward', 'One day later')}
       {step(7, 'forward', 'One week later', true)}
+    </View>
+  );
+}
+
+/** The day of the month the budget month starts on, stepped one day at a time between the 1st and the 28th. */
+export function StartDayStepper({ day, onChange }: { day: number; onChange: (day: number) => void }) {
+  const theme = useTheme();
+  const step = (n: number, icon: 'back' | 'forward', label: string) => {
+    const target = day + n;
+    return (
+      <Pressy label={label} disabled={target < 1 || target > MAX_START_DAY} onPress={() => onChange(target)} style={[styles.step, { backgroundColor: theme.sunken }]}>
+        <Icon name={icon} color={theme.ink} size={16} />
+      </Pressy>
+    );
+  };
+  return (
+    <View style={styles.stepper}>
+      {step(-1, 'back', 'Start one day earlier')}
+      <View style={[styles.stepLabel, { backgroundColor: theme.surface, borderColor: theme.line }]} accessibilityLiveRegion="polite">
+        <Icon name="calendar" color={theme.inkSoft} size={18} />
+        <Text variant="label">Starts on the {ordinal(day)}</Text>
+      </View>
+      {step(1, 'forward', 'Start one day later')}
     </View>
   );
 }

@@ -6,7 +6,7 @@ import { turnOnReminders } from '@/features/reminders';
 import { Owed, Suggestions } from '@/features/billExtras';
 import { categoryOf } from '@/features/TxRow';
 import { billStatus, cycleLabel, dueCountBy, reservedBy, statusLabel } from '@/lib/bills';
-import { addDays, monthEnd, monthOf, parts, shortDate, weekdayOf } from '@/lib/dates';
+import { addDays, cycleOf, cycleRange, parts, shortDate, weekdayOf } from '@/lib/dates';
 import { formatINR } from '@/lib/money';
 import type { Bill } from '@/lib/types';
 import { radius, space } from '@/theme/tokens';
@@ -27,7 +27,9 @@ export default function Bills() {
   const bills = useStore((s) => s.bills);
   const remindersOn = useStore((s) => s.settings.reminders);
 
-  const end = monthEnd(monthOf(today));
+  const start = useStore((s) => s.settings.budgetStart);
+  // Bills are held back until the budget month ends, which may not be the calendar month's end.
+  const { end } = cycleRange(cycleOf(today, start), start);
   const dueThisMonth = bills.filter((bill) => dueCountBy(bill, today, end) > 0);
   const reserved = reservedBy(bills, today, end);
 

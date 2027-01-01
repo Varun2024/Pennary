@@ -16,7 +16,7 @@ function widgetProps(): TodayWidgetProps {
     return { label: 'Spent today', figure: formatRupees(spentToday), over: false, spent: 'Set a budget to see what is safe', asOf };
   }
   // Whole rupees, rounded down, the same as the app's headline figure.
-  const left = Math.floor(safeToSpend(settings.budget, txs, bills, today).leftToday / 100) * 100;
+  const left = Math.floor(safeToSpend(settings.budget, txs, bills, today, settings.budgetStart).leftToday / 100) * 100;
   return {
     label: left < 0 ? "Over today's limit by" : 'Safe to spend today',
     figure: formatRupees(Math.abs(left)),

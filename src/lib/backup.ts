@@ -6,7 +6,7 @@ export const BACKUP_VERSION = 1;
 export const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
 const MAX_ROWS = 200_000;
 const MAX_TEXT = 80;
-const SETTING_KEYS = ['budget', 'income', 'theme', 'gameBest', 'gameLastDay', 'gameLastScore', 'welcomed', 'reminders', 'habitDay', 'guessBest', 'dismissedRepeats'] as const;
+const SETTING_KEYS = ['budget', 'income', 'theme', 'gameBest', 'gameLastDay', 'gameLastScore', 'welcomed', 'reminders', 'habitDay', 'guessBest', 'dismissedRepeats', 'budgetStart'] as const;
 
 export type BackupData = {
   categories: Category[];

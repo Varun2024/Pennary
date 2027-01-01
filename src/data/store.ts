@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 import { parseBackup } from '@/lib/backup';
 import { dueToRestore, nextDueAfterPay } from '@/lib/bills';
-import { isDayKey, parts, todayKey } from '@/lib/dates';
+import { isDayKey, isStartDay, parts, todayKey } from '@/lib/dates';
 import { isValidAmount } from '@/lib/money';
 import { repeatKey } from '@/lib/repeats';
 import { splitShares } from '@/lib/split';
@@ -15,6 +15,8 @@ const NOTE_MAX = 80;
 
 export type Settings = {
   budget: number;
+  /** Day of the calendar month the budget month starts on, 1 to 28. 1 is the plain calendar month. */
+  budgetStart: number;
   /** Monthly income in paise, for the "kept" figure on Insights. 0 when not given. */
   income: number;
   theme: ThemePref;
@@ -89,6 +91,7 @@ type State = {
   addGoalEntry: (goalId: number, amount: number) => Promise<void>;
   markNoSpend: (day: string) => Promise<void>;
   setBudget: (paise: number) => Promise<void>;
+  setBudgetStart: (day: number) => Promise<void>;
   setIncome: (paise: number) => Promise<void>;
   setTheme: (theme: ThemePref) => Promise<void>;
   setWelcomed: () => Promise<void>;
@@ -107,7 +110,7 @@ type State = {
   recordGame: (score: number) => Promise<void>;
 };
 
-const DEFAULT_SETTINGS: Settings = { budget: 0, income: 0, theme: 'system', gameBest: 0, gameLastDay: '', gameLastScore: 0, welcomed: false, reminders: false, lock: false, habitDay: '', guessBest: 0, dismissedRepeats: [], dismissedTips: [], tipDay: '', backupFolder: '', backupSavedAt: '', smsOn: false };
+const DEFAULT_SETTINGS: Settings = { budget: 0, budgetStart: 1, income: 0, theme: 'system', gameBest: 0, gameLastDay: '', gameLastScore: 0, welcomed: false, reminders: false, lock: false, habitDay: '', guessBest: 0, dismissedRepeats: [], dismissedTips: [], tipDay: '', backupFolder: '', backupSavedAt: '', smsOn: false };
 
 /** Settings tied to this phone rather than to the diary, kept through a restore. */
 function deviceSettings(settings: Settings): Record<string, string> {
@@ -141,6 +144,7 @@ function parseSettings(raw: Record<string, string>): Settings {
   const theme = raw.theme;
   return {
     budget: int('budget'),
+    budgetStart: isStartDay(int('budgetStart')) ? int('budgetStart') : 1,
     income: int('income'),
     theme: theme === 'light' || theme === 'dark' ? theme : 'system',
     gameBest: int('gameBest'),
@@ -448,6 +452,12 @@ export const useStore = create<State>((set, get) => {
       if (paise !== 0) assertAmount(paise);
       await db.putSettings({ budget: String(paise) });
       set((s) => ({ settings: { ...s.settings, budget: paise } }));
+    },
+
+    setBudgetStart: async (day) => {
+      if (!isStartDay(day)) throw new Error('Pick a start day from the 1st to the 28th.');
+      await db.putSettings({ budgetStart: String(day) });
+      set((s) => ({ settings: { ...s.settings, budgetStart: day } }));
     },
 
     setIncome: async (paise) => {

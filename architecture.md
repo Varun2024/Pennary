@@ -35,6 +35,8 @@ Purpose: how the app is put together, why, and where it can fail.
 
 Two: the user's fingers, and backup files they choose to restore. All input is validated in `store.ts` (and `lib/backup.ts` for files) before SQL, and all SQL is parameterised. There is no account and no secret. The only network use is expo-updates checking Expo's update service for new app code; no diary data is sent.
 
+Links (`pennary://add?...`) are a third boundary: any app or web page can open one. `lib/link.ts` checks every part and the link only fills the add sheet; saving still takes a tap. The MCP server in `mcp/` runs on a computer, not in the app: it reads a backup file through the same `parseBackup` checks, over stdio, with no writes and no network.
+
 ## Failure modes
 
 - DB fails to open: root layout shows an error screen with retry. Nothing is deleted.

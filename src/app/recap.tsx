@@ -5,7 +5,7 @@ import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useStore } from '@/data/store';
-import { monthLabel, monthOf, relativeDay, shiftMonth, todayKey } from '@/lib/dates';
+import { cycleOf, inPeriod, monthLabel, periodLabel, relativeDay, shiftMonth, todayKey } from '@/lib/dates';
 import type { Mood } from '@/lib/mascot';
 import { formatINR, formatRupees } from '@/lib/money';
 import { monthRecap, type Recap } from '@/lib/recap';
@@ -19,21 +19,22 @@ import { Text } from '@/ui/Text';
 type Page = { mood: Mood; lead: string; figure: string; detail: string };
 
 /** One page per fact worth saying. Pages with nothing to report are left out. */
-function pagesFor(recap: Recap, today: string): Page[] {
-  const name = monthLabel(recap.month, true).split(' ')[0] ?? '';
-  const previousName = monthLabel(shiftMonth(recap.month, -1), true).split(' ')[0] ?? '';
+function pagesFor(recap: Recap, today: string, start: number): Page[] {
+  // "In December", or "From 25 Dec to 24 Jan" when the budget month starts mid-month.
+  const when = start === 1 ? `In ${monthLabel(recap.month, true).split(' ')[0] ?? ''}` : `From ${periodLabel(recap.month, start)}`;
+  const before = start === 1 ? `in ${monthLabel(shiftMonth(recap.month, -1), true).split(' ')[0] ?? ''}` : 'the month before';
   const delta = recap.total - recap.previous;
   const pages: Page[] = [
     {
       mood: recap.previous > 0 && delta > 0 ? 'worried' : 'happy',
-      lead: `In ${name} you spent`,
+      lead: `${when} you spent`,
       figure: formatRupees(recap.total),
       detail:
         recap.previous === 0
           ? `Across ${recap.count} ${recap.count === 1 ? 'expense' : 'expenses'}.`
           : delta === 0
-            ? `Exactly what you spent in ${previousName}.`
-            : `${formatRupees(Math.abs(delta))} ${delta < 0 ? 'less' : 'more'} than in ${previousName}.`,
+            ? `Exactly what you spent ${before}.`
+            : `${formatRupees(Math.abs(delta))} ${delta < 0 ? 'less' : 'more'} than ${before}.`,
     },
   ];
   if (recap.top) {
@@ -70,16 +71,17 @@ export default function RecapScreen() {
   const reduceMotion = useReducedMotion();
   const params = useLocalSearchParams<{ month?: string }>();
   const today = todayKey();
+  const start = useStore((s) => s.settings.budgetStart);
   // The month comes from the address, so it is checked before use.
-  const month = typeof params.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month) ? params.month : shiftMonth(monthOf(today), -1);
+  const month = typeof params.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month) ? params.month : shiftMonth(cycleOf(today, start), -1);
   const txs = useStore((s) => s.txs);
   const categories = useStore((s) => s.categories);
   const goalEntries = useStore((s) => s.goalEntries);
   const noSpendDays = useStore((s) => s.noSpendDays);
   const [index, setIndex] = useState(0);
 
-  const recap = monthRecap(txs, categories, goalEntries, noSpendDays, month);
-  const pages = recap ? pagesFor(recap, today) : [];
+  const recap = monthRecap(txs, categories, goalEntries, noSpendDays, month, start);
+  const pages = recap ? pagesFor(recap, today, start) : [];
   const page = pages[index];
   const last = index >= pages.length - 1;
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -92,7 +94,7 @@ export default function RecapScreen() {
         ))}
       </View>
       <View style={styles.top}>
-        <Text variant="label" color={light.heroSoft} style={{ flex: 1 }}>{monthLabel(month, true)} recap</Text>
+        <Text variant="label" color={light.heroSoft} style={{ flex: 1 }}>{periodLabel(month, start, true)} recap</Text>
         <Pressy label="Close recap" onPress={close} style={styles.close}>
           <Icon name="close" color={dark.ink} size={20} />
         </Pressy>
@@ -117,7 +119,7 @@ export default function RecapScreen() {
       ) : (
         <View style={[styles.body, styles.page]}>
           <Mascot mood="sleepy" size={104} />
-          <Text variant="title" color={dark.ink} style={{ marginTop: space.xl }}>Nothing was logged in {monthLabel(month, true)}.</Text>
+          <Text variant="title" color={dark.ink} style={{ marginTop: space.xl }}>Nothing was logged {inPeriod(month, start)}.</Text>
           <Text color={light.heroSoft} style={{ marginTop: space.sm }}>A recap needs at least one expense in the month.</Text>
           <Button label="Close" style={{ marginTop: space.xl, alignSelf: 'stretch' }} onPress={close} />
         </View>

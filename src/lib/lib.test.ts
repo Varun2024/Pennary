@@ -1,6 +1,7 @@
+import { findExpenses, listBills, listGoals, monthSummary } from './agent';
 import { parseBackup, toBackup, toCsv, type BackupData } from './backup';
 import { billStatus, dueCountBy, dueToRestore, nextDueAfterPay, reservedBy, statusLabel } from './bills';
-import { addDays, addMonthsClamped, diffDays, isDayKey, monthEnd, relativeDay, shiftMonth } from './dates';
+import { addDays, addMonthsClamped, cycleOf, cycleRange, diffDays, inPeriod, isDayKey, isStartDay, monthEnd, ordinal, periodLabel, recapName, relativeDay, shiftMonth } from './dates';
 import { categoryLimits } from './budgets';
 import { buildGuessRound, buildRound, roundNice } from './game';
 import {
@@ -8,10 +9,12 @@ import {
   categoryBreakdown,
   checkedInDays,
   dailySeries,
+  monthSpend,
   monthToDateCompare,
   safeToSpend,
   streak,
 } from './insights';
+import { parseAddLink } from './link';
 import { mascotSay, moodForScore, type MascotFacts } from './mascot';
 import {
   formatINR,
@@ -986,5 +989,178 @@ describe('app updates', () => {
     expect(readRelease({ tag_name: 'v1.6.0', assets: [{ ...asset, size: 0 }] })).toBeNull();
     expect(readRelease({ tag_name: 'v1.6.0' })).toBeNull();
     expect(readRelease('nope')).toBeNull();
+  });
+});
+
+describe('add links', () => {
+  const categories = [
+    { id: 1, name: 'Food', icon: 'food', color: '#D9482B', archived: false, budget: 0 },
+    { id: 2, name: 'Old', icon: 'food', color: '#D9482B', archived: true, budget: 0 },
+  ];
+  const today = '2027-01-10';
+
+  test('a full link fills amount, category, note and day', () => {
+    expect(parseAddLink({ amount: '450.5', category: ' food ', note: ' Lunch ', day: '2027-01-08' }, categories, today)).toEqual({
+      amount: 450_50, categoryId: 1, note: 'Lunch', day: '2027-01-08',
+    });
+  });
+
+  test('a link without a usable amount is refused', () => {
+    for (const amount of [undefined, '', '0', '-5', '1e5', '4,50', '99999999', 'abc']) {
+      expect(parseAddLink({ amount }, categories, today)).toBeNull();
+    }
+  });
+
+  test('bad parts fall back instead of reaching the sheet', () => {
+    const link = parseAddLink({ amount: ['20', '30'], category: 'Old', note: 'x'.repeat(200), day: '2027-02-30' }, categories, today);
+    expect(link).toEqual({ amount: 20_00, categoryId: null, note: 'x'.repeat(80), day: today });
+    expect(parseAddLink({ amount: '20', day: '2027-01-11' }, categories, today)?.day).toBe(today);
+    expect(parseAddLink({ amount: '20', category: 'Travel' }, categories, today)?.categoryId).toBeNull();
+  });
+});
+
+describe('agent answers', () => {
+  const data: BackupData = {
+    categories: [
+      { id: 1, name: 'Food', icon: 'food', color: '#D9482B', archived: false, budget: 2_000_00 },
+      { id: 2, name: 'Travel', icon: 'bus', color: '#D9482B', archived: false, budget: 0 },
+    ],
+    bills: [
+      { id: 3, name: 'Wifi', amount: 799_00, categoryId: 1, every: 1, unit: 'month', anchorDay: 20, nextDue: '2027-01-20' },
+      { id: 4, name: 'Gym', amount: 1_000_00, categoryId: 1, every: 1, unit: 'month', anchorDay: 5, nextDue: '2027-01-05' },
+    ],
+    txs: [
+      { id: 1, amount: 450_50, categoryId: 1, note: 'Lunch at Cafe', day: '2027-01-08', createdAt: 1, billId: null, prevDue: null },
+      { id: 2, amount: 120_00, categoryId: 2, note: 'Metro', day: '2027-01-09', createdAt: 2, billId: null, prevDue: null },
+      { id: 3, amount: 799_00, categoryId: 1, note: '', day: '2026-12-20', createdAt: 0, billId: 3, prevDue: null },
+    ],
+    goals: [{ id: 2, name: 'Trip', target: 50_000_00, icon: 'plane' }],
+    goalEntries: [{ id: 4, goalId: 2, amount: 5_000_00, day: '2026-12-01' }, { id: 5, goalId: 2, amount: -500_00, day: '2026-12-02' }],
+    ious: [
+      { id: 6, name: 'Asha', amount: 150_00, note: '', day: '2026-12-20', settled: false, owesMe: true },
+      { id: 7, name: 'Ravi', amount: 90_00, note: '', day: '2026-12-20', settled: false, owesMe: false },
+      { id: 8, name: 'Meera', amount: 999_00, note: '', day: '2026-12-20', settled: true, owesMe: true },
+    ],
+    noSpendDays: [],
+    settings: { budget: '3000000' },
+  };
+
+  test('the running month reports spend in rupees and the safe-to-spend figure', () => {
+    const summary = monthSummary(data, '2027-01', '2027-01-10');
+    expect(summary).toMatchObject({ budget: 30_000, spent: 570.5, expenseCount: 2, friendsOweMe: 150, iOweFriends: 90, heldBackForBills: 1_799 });
+    expect(summary.byCategory).toEqual([
+      { category: 'Food', spent: 450.5, monthlyLimit: 2_000 },
+      { category: 'Travel', spent: 120, monthlyLimit: 0 },
+    ]);
+    expect(summary.safeToSpendToday).toBe(safeToSpend(30_000_00, data.txs, data.bills, '2027-01-10').leftToday / 100);
+  });
+
+  test('a past month has no safe-to-spend figure, and a malformed month is refused', () => {
+    expect(monthSummary(data, '2026-12', '2027-01-10')).toMatchObject({ spent: 799, safeToSpendToday: null, leftThisMonth: null });
+    expect(() => monthSummary(data, '2027-13', '2027-01-10')).toThrow('month must look like');
+    expect(() => monthSummary(data, 'January', '2027-01-10')).toThrow('month must look like');
+  });
+
+  test('expenses are filtered, totalled over every match and cut at the limit', () => {
+    expect(findExpenses(data, {}).expenses.map((e) => e.day)).toEqual(['2027-01-09', '2027-01-08', '2026-12-20']);
+    expect(findExpenses(data, { from: '2027-01-01', to: '2027-01-08' })).toMatchObject({ count: 1, total: 450.5 });
+    expect(findExpenses(data, { category: 'food', limit: 1 })).toMatchObject({ count: 2, total: 1_249.5, shown: 1 });
+    expect(findExpenses(data, { search: 'CAFE' }).expenses).toEqual([{ day: '2027-01-08', amount: 450.5, category: 'Food', note: 'Lunch at Cafe', bill: null }]);
+    expect(findExpenses(data, { category: 'Food' }).expenses[1]?.bill).toBe('Wifi');
+    expect(findExpenses(data, { limit: 0 }).shown).toBe(3);
+  });
+
+  test('an unknown category or a malformed day is refused with the reason', () => {
+    expect(() => findExpenses(data, { category: 'Rent' })).toThrow('Categories: Food, Travel');
+    expect(() => findExpenses(data, { from: '2027-1-1' })).toThrow('must look like');
+  });
+
+  test('bills come soonest first with their status, and goals with what is saved', () => {
+    expect(listBills(data, '2027-01-10')).toEqual([
+      { name: 'Gym', amount: 1_000, category: 'Food', repeats: 'Monthly', nextDue: '2027-01-05', status: '5 days late' },
+      { name: 'Wifi', amount: 799, category: 'Food', repeats: 'Monthly', nextDue: '2027-01-20', status: 'Due in 10 days' },
+    ]);
+    expect(listGoals(data)).toEqual([{ name: 'Trip', target: 50_000, saved: 4_500, left: 45_500 }]);
+  });
+});
+
+describe('budget month with a chosen start day', () => {
+  const tx = (id: number, day: string, amount: number, categoryId = 1, billId: number | null = null): Tx => ({ id, amount, categoryId, note: '', day, createdAt: id, billId, prevDue: null });
+  const txs = [
+    tx(1, '2026-12-24', 100_00),
+    tx(2, '2026-12-25', 200_00),
+    tx(3, '2027-01-10', 300_00, 2),
+    tx(4, '2027-01-24', 400_00),
+    tx(5, '2027-01-25', 500_00),
+  ];
+
+  test('a budget month runs from the start day to the day before the next one', () => {
+    expect(cycleRange('2027-01', 25)).toEqual({ start: '2027-01-25', end: '2027-02-24' });
+    expect(cycleRange('2027-02', 28)).toEqual({ start: '2027-02-28', end: '2027-03-27' });
+    expect(cycleRange('2026-12', 2)).toEqual({ start: '2026-12-02', end: '2027-01-01' });
+    expect(cycleRange('2027-02')).toEqual({ start: '2027-02-01', end: '2027-02-28' });
+  });
+
+  test('a day belongs to the budget month that started on or before it', () => {
+    expect(cycleOf('2027-01-24', 25)).toBe('2026-12');
+    expect(cycleOf('2027-01-25', 25)).toBe('2027-01');
+    expect(cycleOf('2027-01-01', 25)).toBe('2026-12');
+    expect(cycleOf('2027-01-01')).toBe('2027-01');
+    expect(isStartDay(1) && isStartDay(28)).toBe(true);
+    expect(isStartDay(0) || isStartDay(29) || isStartDay(2.5)).toBe(false);
+  });
+
+  test('spend, breakdown and the daily series follow the budget month', () => {
+    expect(monthSpend(txs, '2026-12', 25)).toBe(900_00);
+    expect(monthSpend(txs, '2027-01', 25)).toBe(500_00);
+    expect(monthSpend(txs, '2026-12')).toBe(300_00);
+    expect(categoryBreakdown(txs, '2026-12', 25).map((row) => [row.categoryId, row.total])).toEqual([[1, 600_00], [2, 300_00]]);
+    const series = dailySeries(txs, '2026-12', 25);
+    expect(series).toHaveLength(31);
+    expect([series[0], series[16], series[30]]).toEqual([200_00, 300_00, 400_00]);
+  });
+
+  test('safe to spend splits what is left over the days to the end of the budget month', () => {
+    const bills = [
+      { amount: 1_000_00, nextDue: '2027-01-20', every: 1, unit: 'month' as const },
+      { amount: 5_000_00, nextDue: '2027-01-28', every: 1, unit: 'month' as const },
+    ];
+    // 15 Jan, month runs 25 Dec to 24 Jan: 10 days left, 500 spent, only the bill due by the 24th is held back.
+    const safe = safeToSpend(10_000_00, txs.slice(0, 3), bills, '2027-01-15', 25);
+    expect(safe).toMatchObject({ spentMonth: 500_00, reserved: 1_000_00, daysLeft: 10, monthLeft: 8_500_00, allowance: 850_00, leftToday: 850_00 });
+    // The same day on the calendar month: 17 days left and both bills fall inside it.
+    expect(safeToSpend(10_000_00, txs.slice(0, 3), bills, '2027-01-15')).toMatchObject({ spentMonth: 300_00, reserved: 6_000_00, daysLeft: 17 });
+  });
+
+  test('category limits and the month-to-date comparison use the same window', () => {
+    const categories = [{ id: 1, name: 'Food', budget: 1_000_00, archived: false }];
+    expect(categoryLimits(categories, txs, '2026-12', 25)[0]).toMatchObject({ spent: 600_00, left: 400_00 });
+    // 26 Jan is day 2 of the month from 25 Jan; the first 2 days of the month before hold only the 25 Dec spend.
+    expect(monthToDateCompare(txs, '2027-01-26', 25)).toEqual({ current: 500_00, previous: 200_00, throughDay: 2 });
+  });
+
+  test('the recap names its biggest day inside the budget month', () => {
+    const recap = monthRecap(txs, [{ id: 1, name: 'Food' }, { id: 2, name: 'Travel' }], [{ id: 1, goalId: 1, amount: 50_00, day: '2027-01-02' }], ['2026-12-24', '2026-12-26'], '2026-12', 25);
+    expect(recap).toMatchObject({ total: 900_00, previous: 100_00, count: 3, peak: { day: '2027-01-24', total: 400_00 }, noSpendDays: 1, saved: 50_00 });
+  });
+
+  test('labels say the dates when the month starts mid-month', () => {
+    expect(periodLabel('2027-01', 25)).toBe('25 Jan to 24 Feb');
+    expect(periodLabel('2027-01', 1, true)).toBe('January 2027');
+    expect(inPeriod('2027-01', 25)).toBe('from 25 Jan to 24 Feb');
+    expect(recapName('2026-12')).toBe('December recap');
+    expect(recapName('2026-12', 25)).toBe('recap for 25 Dec to 24 Jan');
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 28].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '28th']);
+  });
+
+  test('the agent summary follows the start day saved in the backup', () => {
+    const data: BackupData = {
+      categories: [{ id: 1, name: 'Food', icon: 'food', color: '#D9482B', archived: false, budget: 0 }, { id: 2, name: 'Travel', icon: 'bus', color: '#D9482B', archived: false, budget: 0 }],
+      bills: [], txs, goals: [], goalEntries: [], ious: [], noSpendDays: [],
+      settings: { budget: '1000000', budgetStart: '25' },
+    };
+    expect(monthSummary(data, undefined, '2027-01-15')).toMatchObject({ month: '2026-12', from: '2026-12-25', to: '2027-01-24', spent: 900, expenseCount: 3 });
+    expect(monthSummary(data, '2027-01', '2027-01-15')).toMatchObject({ from: '2027-01-25', spent: 500, safeToSpendToday: null });
+    expect(monthSummary({ ...data, settings: { budget: '1000000', budgetStart: '40' } }, undefined, '2027-01-15')).toMatchObject({ month: '2027-01', from: '2027-01-01' });
   });
 });

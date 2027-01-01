@@ -64,8 +64,8 @@ Needs Android Studio or cloud builds. The owner is not publishing on the Play St
 
 Open decision first: which agent, and where it runs (on the phone, or on a computer or in the cloud). The data lives only on the phone, so the agent needs a path to it.
 
-- [ ] Step 1, on the phone: deep links such as `pennary://add?amount=450&category=Food&note=Lunch` that open the add sheet pre-filled for the person to confirm. Works with any assistant or automation app. No server.
-- [ ] Step 2, read-only MCP server on a computer: reads the automatic backup file and answers questions (spend by month and category, bills due, safe to spend). Reuses `src/lib` as is. No server, no writes.
+- [x] Step 1, on the phone: deep links such as `pennary://add?amount=450&category=Food&note=Lunch` that open the add sheet pre-filled for the person to confirm. Works with any assistant or automation app. No server.
+- [x] Step 2, read-only MCP server on a computer: reads the automatic backup file and answers questions (spend by month and category, bills due, safe to spend). Reuses `src/lib` as is. No server, no writes.
 - [ ] Step 3, full MCP with writes: needs the data reachable off the phone, so a small sync service with sign-in. This ends the "no account, no server" promise and needs a security review, so it is the owner's call.
 - [ ] Rules for any write access: adding is allowed; deleting, erasing and restoring always need the person to confirm in the app.
 

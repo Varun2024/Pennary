@@ -8,7 +8,7 @@ import { openFeature, useTipFacts } from '@/features/tour';
 import { UpdateCard } from '@/features/updater';
 import { billStatus, statusLabel } from '@/lib/bills';
 import { categoryLimits } from '@/lib/budgets';
-import { diffDays, monthLabel, monthOf, parts, shiftMonth, shortDate, weekdayOf } from '@/lib/dates';
+import { cycleOf, cycleRange, diffDays, recapName, shiftMonth, shortDate, weekdayOf } from '@/lib/dates';
 import { checkedInDays, daySpend, monthSpend, safeToSpend, streak } from '@/lib/insights';
 import { mascotSay } from '@/lib/mascot';
 import { formatINR, formatRupees } from '@/lib/money';
@@ -43,10 +43,12 @@ export default function Today() {
   const markedNoSpend = noSpendDays.includes(today);
   const upcoming = bills.filter((bill) => diffDays(today, bill.nextDue) <= UPCOMING_DAYS);
   const playedToday = settings.gameLastDay === today;
-  // Offered for the first week of a month, while last month is still fresh.
-  const lastMonth = shiftMonth(monthOf(today), -1);
-  const recapReady = parts(today).d <= RECAP_DAYS && monthSpend(txs, lastMonth) > 0;
-  const limits = categoryLimits(categories, txs, monthOf(today));
+  // Offered for the first week of a budget month, while the last one is still fresh.
+  const start = settings.budgetStart;
+  const thisMonth = cycleOf(today, start);
+  const lastMonth = shiftMonth(thisMonth, -1);
+  const recapReady = diffDays(cycleRange(thisMonth, start).start, today) < RECAP_DAYS && monthSpend(txs, lastMonth, start) > 0;
+  const limits = categoryLimits(categories, txs, thisMonth, start);
   const worstOver = limits.find((limit) => limit.state === 'over');
   const worstNear = limits.find((limit) => limit.state === 'near');
   const penn = mascotSay({
@@ -54,7 +56,7 @@ export default function Today() {
     categoryNear: worstNear ? { name: worstNear.name, left: worstNear.left } : undefined,
     hasHistory: txs.length > 0,
     hasBudget: settings.budget > 0,
-    leftToday: safeToSpend(settings.budget, txs, bills, today).leftToday,
+    leftToday: safeToSpend(settings.budget, txs, bills, today, start).leftToday,
     loggedToday: todayTxs.length,
     noSpendMarked: markedNoSpend,
     streak: run,
@@ -95,14 +97,14 @@ export default function Today() {
 
       {recapReady ? (
         <Pressy
-          label={`Play your ${monthLabel(lastMonth, true)} recap`}
+          label={`Play your ${recapName(lastMonth, start)}`}
           sink={0.98}
           onPress={() => router.push({ pathname: '/recap', params: { month: lastMonth } })}
           style={[styles.game, { backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line, marginTop: space.lg }]}
         >
           <Icon name="calendar" color={theme.ink} size={28} />
           <View style={{ flex: 1 }}>
-            <Text variant="bodyStrong">Your {monthLabel(lastMonth, true).split(' ')[0]} recap is ready</Text>
+            <Text variant="bodyStrong">Your {recapName(lastMonth, start)} is ready</Text>
             <Text variant="caption" color="inkSoft">Last month in five quick pages</Text>
           </View>
           <Icon name="forward" color={theme.ink} size={18} />
@@ -287,9 +289,10 @@ function Hero({ today }: { today: string }) {
   const txs = useStore((s) => s.txs);
   const bills = useStore((s) => s.bills);
   const budget = useStore((s) => s.settings.budget);
+  const start = useStore((s) => s.settings.budgetStart);
 
   const hasBudget = budget > 0;
-  const safe = safeToSpend(budget, txs, bills, today);
+  const safe = safeToSpend(budget, txs, bills, today, start);
   const spentToday = daySpend(txs, today);
   // Whole rupees, rounded down, so the headline never overstates what is left.
   const figure = Math.floor((hasBudget ? safe.leftToday : spentToday) / 100) * 100;
@@ -322,7 +325,7 @@ function Hero({ today }: { today: string }) {
         </View>
       ) : (
         <View style={styles.stub}>
-          <Stat label="Spent this month" value={formatRupees(monthSpend(txs, monthOf(today)))} />
+          <Stat label="Spent this month" value={formatRupees(monthSpend(txs, cycleOf(today, start), start))} />
         </View>
       )}
     </View>

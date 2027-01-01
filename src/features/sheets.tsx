@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { describeError, useStore } from '@/data/store';
 import { cycleLabel, dueToRestore } from '@/lib/bills';
 import { categoryLimits, limitFor } from '@/lib/budgets';
-import { addDays, monthOf, relativeDay, todayKey } from '@/lib/dates';
+import { addDays, cycleOf, cycleRange, relativeDay, shortDate, todayKey } from '@/lib/dates';
 import { formatINR, keypadToPaise, paiseToKeypad } from '@/lib/money';
 import { listNames, parseFriends, parseRupees, splitShares, type Shares } from '@/lib/split';
 import type { Bill, BillUnit, Category, Goal, Tx } from '@/lib/types';
@@ -14,7 +14,7 @@ import { Sheet } from '@/ui/Sheet';
 import { Text } from '@/ui/Text';
 import { useUi, type ExpensePrefill } from '@/ui/uiStore';
 
-import { AmountPad, CategoryPicker, DayStepper, LookPicker } from './parts';
+import { AmountPad, CategoryPicker, DayStepper, StartDayStepper, LookPicker } from './parts';
 
 /** Saves from inside a sheet: errors stay next to the button, success closes and confirms. */
 function useSubmit(close: () => void) {
@@ -105,7 +105,7 @@ function ExpenseSheet({ tx, prefill, onClosed }: { tx?: Tx; prefill?: ExpensePre
   const today = todayKey();
 
   const [amount, setAmount] = useState(tx ? paiseToKeypad(tx.amount) : prefill ? paiseToKeypad(prefill.amount) : '');
-  const [categoryId, setCategoryId] = useState<number | null>(tx?.categoryId ?? categories[0]?.id ?? null);
+  const [categoryId, setCategoryId] = useState<number | null>(tx?.categoryId ?? prefill?.categoryId ?? categories[0]?.id ?? null);
   const [day, setDay] = useState(tx?.day ?? prefill?.day ?? today);
   const [note, setNote] = useState(tx?.note ?? prefill?.note ?? '');
   const [addingCategory, setAddingCategory] = useState(false);
@@ -412,7 +412,11 @@ function DeleteGoal({ onDelete, close }: { onDelete: () => Promise<void>; close:
 function BudgetSheet({ onClosed }: { onClosed: () => void }) {
   const budget = useStore((s) => s.settings.budget);
   const setBudget = useStore((s) => s.setBudget);
+  const savedStart = useStore((s) => s.settings.budgetStart);
+  const setBudgetStart = useStore((s) => s.setBudgetStart);
   const [amount, setAmount] = useState(paiseToKeypad(budget));
+  const [start, setStart] = useState(savedStart);
+  const range = cycleRange(cycleOf(todayKey(), start), start);
 
   return (
     <Sheet title="Monthly budget" onClosed={onClosed}>
@@ -424,12 +428,19 @@ function BudgetSheet({ onClosed }: { onClosed: () => void }) {
           footer={{
             label: 'Set budget',
             done: 'Budget set',
-            save: () => setBudget(keypadToPaise(amount)),
+            save: async () => {
+              await setBudget(keypadToPaise(amount));
+              if (start !== savedStart) await setBudgetStart(start);
+            },
             remove: undefined,
           }}
         >
           <Text color="inkSoft">
             Everything you plan to spend in a month, bills included. Pennary holds back your unpaid bills, then splits the rest across the days left.
+          </Text>
+          <StartDayStepper day={start} onChange={setStart} />
+          <Text variant="label" color="inkSoft" accessibilityLiveRegion="polite">
+            Pick the day your money comes in. This budget month runs {shortDate(range.start)} to {shortDate(range.end)}.
           </Text>
         </ExpenseForm>
       )}
@@ -520,7 +531,8 @@ function CategoryBudgetSheet({ categoryId, onClosed }: { categoryId: number; onC
 function LimitNote({ categoryId, day }: { categoryId: number | null; day: string }) {
   const categories = useStore((s) => s.categories);
   const txs = useStore((s) => s.txs);
-  const limit = limitFor(categoryLimits(categories, txs, monthOf(day)), categoryId);
+  const start = useStore((s) => s.settings.budgetStart);
+  const limit = limitFor(categoryLimits(categories, txs, cycleOf(day, start), start), categoryId);
   if (!limit) return null;
   return (
     <Text variant="label" color={limit.state === 'ok' ? 'inkSoft' : 'bad'} accessibilityLiveRegion="polite">

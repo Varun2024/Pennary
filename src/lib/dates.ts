@@ -80,6 +80,52 @@ export function monthEnd(month: string): string {
   return `${month}-${pad(monthLength(month))}`;
 }
 
+/** The latest day of a calendar month a budget month may start on, so that every month has it. */
+export const MAX_START_DAY = 28;
+
+export function isStartDay(day: number): boolean {
+  return Number.isInteger(day) && day >= 1 && day <= MAX_START_DAY;
+}
+
+/**
+ * A budget month is named after the calendar month it starts in: with start day 25,
+ * '2027-01' runs from 25 January to 24 February. Start day 1 is the plain calendar month.
+ */
+export function cycleRange(month: string, startDay = 1): { start: string; end: string } {
+  const start = `${month}-${pad(startDay)}`;
+  return { start, end: startDay === 1 ? monthEnd(month) : addDays(`${shiftMonth(month, 1)}-${pad(startDay)}`, -1) };
+}
+
+/** The budget month a day falls in. */
+export function cycleOf(key: string, startDay = 1): string {
+  const month = monthOf(key);
+  return Number(key.slice(8, 10)) >= startDay ? month : shiftMonth(month, -1);
+}
+
+/** 1st, 2nd, 3rd, 4th ... */
+export function ordinal(n: number): string {
+  const tens = n % 100;
+  const suffix = tens >= 11 && tens <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${suffix}`;
+}
+
+/** 'in January 2027', or 'from 25 Jan to 24 Feb' for a budget month that starts mid-month. */
+export function inPeriod(month: string, startDay = 1): string {
+  return startDay === 1 ? `in ${monthLabel(month, true)}` : `from ${periodLabel(month, startDay)}`;
+}
+
+/** 'January recap', or 'recap for 25 Jan to 24 Feb'. */
+export function recapName(month: string, startDay = 1): string {
+  return startDay === 1 ? `${monthLabel(month, true).split(' ')[0]} recap` : `recap for ${periodLabel(month, startDay)}`;
+}
+
+/** 'Jan 2027' for a calendar month, '25 Jan to 24 Feb' for a budget month that starts mid-month. */
+export function periodLabel(month: string, startDay = 1, long = false): string {
+  if (startDay === 1) return monthLabel(month, long);
+  const { start, end } = cycleRange(month, startDay);
+  return `${shortDate(start)} to ${shortDate(end)}`;
+}
+
 /** Moves n months ahead, landing on anchorDay or the month's last day if it is shorter. */
 export function addMonthsClamped(key: string, n: number, anchorDay: number): string {
   const month = shiftMonth(monthOf(key), n);

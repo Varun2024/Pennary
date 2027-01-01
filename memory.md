@@ -45,6 +45,10 @@ Everything unchecked in `phases.md`. Notably: no SMS capture. The app lock is bu
 - Bank messages are only ever suggestions the person confirms. Do not turn this into silent auto-logging without the owner asking: the parser can be wrong.
 - `modules/pay-feed` (notification listener, share target) and `modules/sms-inbox` are local native modules. Changing it needs a new APK; an over-the-air update cannot deliver it.
 
+- Every "month" in `src/lib` is a budget month: functions take a trailing `startDay` (default 1) and screens pass `settings.budgetStart`. New month maths must use `cycleRange`/`cycleOf`, never `day.startsWith(month)`.
+
+- `mcp/` is a separate Node package (its own `npm install`, excluded from the app's tsconfig). It imports `src/lib` directly, so keep `src/lib/agent.ts`, `backup.ts` and what they import free of React Native imports. Links into the app only ever fill a sheet; never make a link save by itself, because any app or web page can open one.
+
 - Never declare READ_SMS, RECEIVE_SMS, a notification listener or an accessibility service in the sideloaded APK: Play Protect in India then refuses the install outright. Check `npx expo config --type introspect` before building.
 
 - To ship a JavaScript-only change to installed apps: `eas update --channel preview --environment preview --platform android --message "..." --non-interactive`. It reaches only installs whose app version matches `version` in app.json, so do not bump the version for an over-the-air change. It applies on the second launch after publishing.
