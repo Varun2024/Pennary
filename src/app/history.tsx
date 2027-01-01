@@ -27,6 +27,7 @@ export default function History() {
   const txs = useStore((s) => s.txs);
   const categories = useStore((s) => s.categories);
   const start = useStore((s) => s.settings.budgetStart);
+  const noSpendDays = useStore((s) => s.noSpendDays);
   const openSheet = useUi((s) => s.openSheet);
 
   const [query, setQuery] = useState('');
@@ -59,6 +60,7 @@ export default function History() {
   }, [txs, categories, needle]);
 
   const totals = useMemo(() => new Map(sections.map((s) => [s.day, s.total])), [sections]);
+  const noSpend = useMemo(() => new Set(noSpendDays), [noSpendDays]);
   const range = cycleRange(month, start);
   const monthTotal = sections.reduce((sum, s) => (s.day >= range.start && s.day <= range.end ? sum + s.total : sum), 0);
 
@@ -102,7 +104,7 @@ export default function History() {
                 <Text variant="heading" style={{ flex: 1 }}>{periodLabel(month, start, true)}</Text>
                 <Text variant="heading" tabular>{formatINR(monthTotal)}</Text>
               </View>
-              <MonthGrid month={month} startDay={start} today={today} totals={totals} selected={picked} onSelect={setPicked} />
+              <MonthGrid month={month} startDay={start} today={today} totals={totals} noSpend={noSpend} selected={picked} onSelect={setPicked} />
             </>
           ) : (
             <>
@@ -119,7 +121,7 @@ export default function History() {
         ) : calendar ? (
           <View style={{ marginTop: space.lg, gap: space.sm }}>
             <Text variant="body" color="inkSoft" center>
-              {picked === null ? 'Tap a day to see what you spent on it.' : `Nothing logged for ${relativeDay(picked, today).toLowerCase()}.`}
+              {picked === null ? 'Tap a day to see what you spent on it.' : noSpend.has(picked) ? `A no-spend day, marked and counted.` : `Nothing logged for ${relativeDay(picked, today).toLowerCase()}.`}
             </Text>
             {picked === null ? null : (
               <Button label="Add an expense for this day" kind="quiet" onPress={() => openSheet({ kind: 'expense', prefill: { amount: 0, note: '', day: picked, smsId: '' } })} />

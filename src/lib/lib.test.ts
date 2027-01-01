@@ -9,13 +9,14 @@ import {
   categoryBreakdown,
   checkedInDays,
   dailySeries,
+  dayUsed,
   monthSpend,
   monthToDateCompare,
   safeToSpend,
   streak,
 } from './insights';
 import { parseAddLink } from './link';
-import { mascotSay, moodForScore, type MascotFacts } from './mascot';
+import { mascotSay, moodForScore, pennPose, type MascotFacts } from './mascot';
 import {
   compactINR,
   formatINR,
@@ -1254,5 +1255,32 @@ describe('paid with', () => {
       { paidWith: 'cash', spent: 50 },
       { paidWith: 'not set', spent: 30 },
     ]);
+  });
+});
+
+describe('home screen touches', () => {
+  test('the add button ring fills with the share of today used', () => {
+    expect(dayUsed({ allowance: 1_000_00, leftToday: 1_000_00 })).toBe(0);
+    expect(dayUsed({ allowance: 1_000_00, leftToday: 750_00 })).toBe(0.25);
+    expect(dayUsed({ allowance: 1_000_00, leftToday: 0 })).toBe(1);
+  });
+
+  test('the ring is full when over the limit or when nothing can be allowed', () => {
+    expect(dayUsed({ allowance: 1_000_00, leftToday: -200_00 })).toBe(1);
+    expect(dayUsed({ allowance: 0, leftToday: 0 })).toBe(1);
+    expect(dayUsed({ allowance: -500_00, leftToday: -500_00 })).toBe(1);
+  });
+
+  test('Penn ducks on bad news and stands tall otherwise', () => {
+    expect(pennPose('worried', 12).peek).toBeLessThan(pennPose('happy', 12).peek);
+    expect(pennPose('proud', 12)).toEqual({ mood: 'proud', peek: 0.62 });
+  });
+
+  test('Penn sleeps at night unless there is something to say', () => {
+    expect(pennPose('happy', 23).mood).toBe('sleepy');
+    expect(pennPose('calm', 3).mood).toBe('sleepy');
+    expect(pennPose('happy', 6).mood).toBe('happy');
+    expect(pennPose('worried', 23).mood).toBe('worried');
+    expect(pennPose('proud', 23).mood).toBe('proud');
   });
 });

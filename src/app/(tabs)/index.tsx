@@ -1,5 +1,7 @@
 import { router } from 'expo-router';
+import { useEffect } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { useStore } from '@/data/store';
 import { SmsSuggestions } from '@/features/SmsSuggestions';
@@ -10,7 +12,7 @@ import { billStatus, statusLabel } from '@/lib/bills';
 import { categoryLimits } from '@/lib/budgets';
 import { cycleOf, cycleRange, diffDays, recapName, shiftMonth, shortDate, weekdayOf } from '@/lib/dates';
 import { checkedInDays, daySpend, monthSpend, safeToSpend, streak } from '@/lib/insights';
-import { mascotSay } from '@/lib/mascot';
+import { mascotSay, pennPose, type Mood } from '@/lib/mascot';
 import { formatINR, formatRupees } from '@/lib/money';
 import { noteForDay } from '@/lib/notes';
 import { nextTip } from '@/lib/tips';
@@ -20,13 +22,15 @@ import { Icon } from '@/ui/Icon';
 import { Button, MadeBy, Perforation, Tile } from '@/ui/kit';
 import { Mascot } from '@/ui/Mascot';
 import { Pressy } from '@/ui/Pressy';
-import { Screen, useCountUp, useToday } from '@/ui/Screen';
+import { RollingNumber } from '@/ui/RollingNumber';
+import { Screen, useToday } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
 import { attempt } from '@/ui/uiStore';
 
 const HERO_OVER = '#FF8A73';
 const UPCOMING_DAYS = 7;
 const RECAP_DAYS = 7;
+const PENN_SIZE = 64;
 
 export default function Today() {
   const theme = useTheme();
@@ -62,6 +66,7 @@ export default function Today() {
     streak: run,
     overdueBills: bills.filter((bill) => bill.nextDue < today).length,
   });
+  const pose = pennPose(penn.mood, new Date().getHours());
 
   return (
     <Screen tabbed>
@@ -81,13 +86,15 @@ export default function Today() {
         </Pressy>
       </View>
 
-      <Hero today={today} />
+      {/* Penn is drawn first, so the card covers whatever of Penn is not peeking over its edge. */}
+      <View style={styles.heroWrap}>
+        <PeekingPenn mood={pose.mood} peek={pose.peek} />
+        <Hero today={today} />
+      </View>
 
-      <View style={styles.penn}>
-        <Mascot mood={penn.mood} size={68} />
-        <View style={[styles.bubble, { backgroundColor: theme.surface, borderColor: theme.line }]} accessibilityLiveRegion="polite">
-          <Text variant="bodyStrong">{penn.line}</Text>
-        </View>
+      <View style={[styles.bubble, { backgroundColor: theme.surface, borderColor: theme.line }]} accessibilityLiveRegion="polite">
+        <Text variant="caption" color="inkSoft">Penn says</Text>
+        <Text variant="bodyStrong">{penn.line}</Text>
       </View>
 
       <UpdateCard />
@@ -284,6 +291,21 @@ function Reminder({ today }: { today: string }) {
   );
 }
 
+/** Penn looking over the top edge of the Today card, rising or ducking as the news changes. */
+function PeekingPenn({ mood, peek }: { mood: Mood; peek: number }) {
+  const reduceMotion = useReducedMotion();
+  const shown = useSharedValue(peek);
+  useEffect(() => {
+    shown.set(reduceMotion ? peek : withSpring(peek, { damping: 12, stiffness: 180 }));
+  }, [shown, peek, reduceMotion]);
+  const rise = useAnimatedStyle(() => ({ transform: [{ translateY: -shown.get() * PENN_SIZE }] }));
+  return (
+    <Animated.View style={[styles.peek, rise]}>
+      <Mascot mood={mood} size={PENN_SIZE} />
+    </Animated.View>
+  );
+}
+
 function Hero({ today }: { today: string }) {
   const theme = useTheme();
   const txs = useStore((s) => s.txs);
@@ -296,7 +318,6 @@ function Hero({ today }: { today: string }) {
   const spentToday = daySpend(txs, today);
   // Whole rupees, rounded down, so the headline never overstates what is left.
   const figure = Math.floor((hasBudget ? safe.leftToday : spentToday) / 100) * 100;
-  const shown = useCountUp(Math.abs(figure));
   const over = hasBudget && figure < 0;
 
   return (
@@ -304,16 +325,7 @@ function Hero({ today }: { today: string }) {
       <Text variant="label" color={theme.heroSoft}>
         {!hasBudget ? 'Spent today' : over ? 'Over today’s limit by' : 'Safe to spend today'}
       </Text>
-      <Text
-        variant="hero"
-        tabular
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        color={over ? HERO_OVER : hasBudget ? theme.accent : theme.heroInk}
-        accessibilityLabel={formatINR(Math.abs(figure))}
-      >
-        {formatINR(shown)}
-      </Text>
+      <RollingNumber text={formatINR(Math.abs(figure))} color={over ? HERO_OVER : hasBudget ? theme.accent : theme.heroInk} />
       <View style={{ marginVertical: space.lg }}>
         <Perforation color={theme.heroSoft} />
       </View>
@@ -348,9 +360,11 @@ const styles = StyleSheet.create({
   square: { width: 44, height: 44, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },
   hero: { borderRadius: radius.hero, padding: space.xl, paddingTop: space.xl + 4 },
   stub: { flexDirection: 'row', gap: space.md },
-  penn: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.lg },
-  // The squared corner points at Penn, so the card reads as speech.
-  bubble: { flex: 1, padding: space.lg, borderRadius: radius.card, borderBottomLeftRadius: 4, borderWidth: 1 },
+  // Room above the card for Penn's head, so it never covers the header buttons.
+  heroWrap: { marginTop: space.md },
+  peek: { position: 'absolute', top: 0, right: space.xl },
+  // The squared corner points up at Penn, so the card reads as speech.
+  bubble: { marginTop: space.md, padding: space.lg, borderRadius: radius.card, borderTopRightRadius: 4, borderWidth: 1, gap: 2 },
   section: { marginTop: space.xxl, gap: space.md },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   // A filled pill, so the way into the full history is seen at a glance.

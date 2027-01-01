@@ -68,3 +68,17 @@ export function moodForScore(score: number, outOf: number): Mood {
   if (score === outOf) return 'proud';
   return score >= outOf / 2 ? 'happy' : 'worried';
 }
+
+const NIGHT_FROM = 22;
+const NIGHT_UNTIL = 6;
+
+/**
+ * How Penn sits behind the Today card. `peek` is the share of Penn showing above the card's
+ * edge: bad news makes Penn duck until only the eyes show. Late at night a Penn with nothing
+ * urgent to say is asleep.
+ */
+export function pennPose(mood: Mood, hour: number): { mood: Mood; peek: number } {
+  const night = hour >= NIGHT_FROM || hour < NIGHT_UNTIL;
+  const shown: Mood = night && (mood === 'calm' || mood === 'happy') ? 'sleepy' : mood;
+  return { mood: shown, peek: shown === 'worried' ? 0.44 : shown === 'sleepy' ? 0.52 : 0.62 };
+}

@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useMemo, useState } from 'react';
+import { PanResponder, StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import { useStore } from '@/data/store';
 import { turnOnReminders } from '@/features/reminders';
@@ -13,12 +14,15 @@ import { radius, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 import { Icon } from '@/ui/Icon';
 import { Button, Empty, Perforation, ScreenHeader, Tile } from '@/ui/kit';
-import { Pressy } from '@/ui/Pressy';
+import { Pressy, tick } from '@/ui/Pressy';
 import { Screen, useToday } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
 import { attempt, useUi } from '@/ui/uiStore';
 
 const STRIP_DAYS = 14;
+/** How far across the card the stub must be dragged before letting go tears it off. */
+const TEAR_AT = 0.35;
+const TEAR_MS = 200;
 
 export default function Bills() {
   const theme = useTheme();
@@ -73,7 +77,8 @@ export default function Bills() {
             />
           )}
 
-          <View style={{ gap: space.md, marginTop: space.xl }}>
+          <Text variant="caption" color="inkSoft" style={{ marginTop: space.xl }}>Paid one? Swipe its stub to the right to tear it off, or tap Mark paid.</Text>
+          <View style={{ gap: space.md, marginTop: space.sm }}>
             {bills.map((bill) => <BillStub key={bill.id} bill={bill} today={today} />)}
           </View>
         </>
@@ -116,13 +121,47 @@ function BillStub({ bill, today }: { bill: Bill; today: string }) {
   const deleteBill = useStore((s) => s.deleteBill);
   const openSheet = useUi((s) => s.openSheet);
   const [armed, setArmed] = useState(false);
+  const [width, setWidth] = useState(0);
+  const reduceMotion = useReducedMotion();
+  // How far the stub below the tear line has been pulled to the right, in pixels.
+  const pull = useSharedValue(0);
+
+  const drag = useMemo(() => {
+    const pay = async () => {
+      await attempt(() => payBill(bill.id), `${bill.name} paid and logged`);
+      // Paid or not, a whole stub comes back: the next one due, or the same one after a failure.
+      pull.set(reduceMotion ? 0 : withSpring(0, { damping: 16, stiffness: 180 }));
+    };
+    /** The stub leaves along the tear line, then the payment is logged. */
+    const tear = () => {
+      tick();
+      if (reduceMotion || width === 0) return void pay();
+      pull.set(withTiming(width, { duration: TEAR_MS }));
+      setTimeout(() => void pay(), TEAR_MS);
+    };
+    const back = () => pull.set(withSpring(0, { damping: 16, stiffness: 220 }));
+    const responder = PanResponder.create({
+      // Only a clearly sideways drag to the right, so scrolling the list still works.
+      onMoveShouldSetPanResponder: (_, g) => g.dx > 10 && g.dx > Math.abs(g.dy) * 1.5,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderMove: (_, g) => pull.set(Math.max(0, g.dx)),
+      onPanResponderRelease: (_, g) => (width > 0 && g.dx > width * TEAR_AT ? tear() : back()),
+      onPanResponderTerminate: back,
+    });
+    return { tear, handlers: responder.panHandlers };
+  }, [bill.id, bill.name, payBill, pull, reduceMotion, width]);
+
+  const torn = useAnimatedStyle(() => {
+    const share = width === 0 ? 0 : Math.min(1, pull.get() / width);
+    return { opacity: 1 - share, transform: [{ translateX: pull.get() }, { rotate: `${share * 8}deg` }] };
+  });
 
   const category = categoryOf(categories, bill.categoryId);
   const status = billStatus(bill.nextDue, today);
   const urgent = status.kind === 'overdue' || status.kind === 'today';
 
   return (
-    <View style={[styles.stub, { backgroundColor: theme.surface, borderColor: urgent ? theme.bad : theme.line }]}>
+    <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={[styles.stub, { backgroundColor: theme.surface, borderColor: urgent ? theme.bad : theme.line }]}>
       <Pressy
         label={`${bill.name}, ${formatINR(bill.amount)}, ${cycleLabel(bill.every, bill.unit)}. Edit`}
         sink={0.98}
@@ -137,7 +176,7 @@ function BillStub({ bill, today }: { bill: Bill; today: string }) {
         <Text variant="title" tabular>{formatINR(bill.amount)}</Text>
       </Pressy>
       <Perforation color={theme.line} />
-      <View style={styles.stubBottom}>
+      <Animated.View {...drag.handlers} style={[styles.stubBottom, torn]}>
         <View style={{ flex: 1 }}>
           <Text variant="label" color={urgent ? 'bad' : 'ink'}>{statusLabel(status)}</Text>
           <Text variant="caption" color="inkSoft">{weekdayOf(bill.nextDue)}, {shortDate(bill.nextDue)}</Text>
@@ -153,9 +192,9 @@ function BillStub({ bill, today }: { bill: Bill; today: string }) {
           label="Mark paid"
           kind="quiet"
           style={{ minHeight: 44, paddingHorizontal: space.lg }}
-          onPress={() => void attempt(() => payBill(bill.id), `${bill.name} paid and logged`)}
+          onPress={drag.tear}
         />
-      </View>
+      </Animated.View>
       {armed ? <Text variant="caption" color="bad">Tap the bin again to stop tracking this bill.</Text> : null}
     </View>
   );

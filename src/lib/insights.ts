@@ -116,6 +116,15 @@ export function monthToDateCompare(txs: readonly Tx[], today: string, startDay =
 }
 
 /**
+ * How much of today's allowance is used, from 0 to 1, for the ring on the add button.
+ * With nothing left to allow, the day counts as fully used.
+ */
+export function dayUsed(safe: Pick<SafeToSpend, 'allowance' | 'leftToday'>): number {
+  if (safe.allowance <= 0) return 1;
+  return Math.min(1, Math.max(0, (safe.allowance - safe.leftToday) / safe.allowance));
+}
+
+/**
  * Consecutive checked-in days ending today. A day not yet checked in today does not
  * break the run, so the streak survives until midnight.
  */
