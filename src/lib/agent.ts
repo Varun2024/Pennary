@@ -2,6 +2,7 @@ import type { BackupData } from './backup';
 import { billStatus, cycleLabel, statusLabel } from './bills';
 import { cycleOf, cycleRange, isDayKey, isStartDay } from './dates';
 import { categoryBreakdown, monthSpend, safeToSpend } from './insights';
+import { isPayMethod, paidWithBreakdown, PAY_METHODS } from './pay';
 
 /**
  * Read-only answers over a backup file, for an AI agent. Amounts go out in rupees, because an
@@ -45,6 +46,8 @@ export function monthSummary(data: BackupData, wanted: string | undefined, today
       spent: rupees(row.total),
       monthlyLimit: rupees(data.categories.find((c) => c.id === row.categoryId)?.budget ?? 0),
     })),
+    // How the month was paid for. Empty unless the person tags expenses with cash, upi or card.
+    byPaidWith: paidWithBreakdown(data.txs, month, startDay).map((row) => ({ paidWith: row.paidWith === '' ? 'not set' : row.paidWith, spent: rupees(row.total) })),
     // Only the running month has a "today" to split the remaining budget over.
     safeToSpendToday: current ? rupees(current.leftToday) : null,
     heldBackForBills: current ? rupees(current.reserved) : null,
@@ -54,7 +57,7 @@ export function monthSummary(data: BackupData, wanted: string | undefined, today
   };
 }
 
-export type ExpenseQuery = { from?: string; to?: string; category?: string; search?: string; limit?: number };
+export type ExpenseQuery = { from?: string; to?: string; category?: string; search?: string; paidWith?: string; limit?: number };
 
 /** Expenses newest first. `total` and `count` cover every match; `expenses` stops at the limit. */
 export function findExpenses(data: BackupData, query: ExpenseQuery) {
@@ -66,6 +69,8 @@ export function findExpenses(data: BackupData, query: ExpenseQuery) {
   if (category && !data.categories.some((c) => c.name.toLowerCase() === category)) {
     throw new Error(`There is no category named "${query.category}". Categories: ${data.categories.map((c) => c.name).join(', ')}.`);
   }
+  const paidWith = query.paidWith?.trim().toLowerCase();
+  if (paidWith !== undefined && (paidWith === '' || !isPayMethod(paidWith))) throw new Error(`paidWith must be ${PAY_METHODS.slice(0, -1).join(', ')} or ${PAY_METHODS[PAY_METHODS.length - 1]}.`);
   const search = query.search?.trim().toLowerCase();
   const bills = new Map(data.bills.map((b) => [b.id, b.name]));
   const limit = Math.min(Math.max(Math.trunc(query.limit ?? DEFAULT_LIMIT) || DEFAULT_LIMIT, 1), MAX_LIMIT);
@@ -73,6 +78,7 @@ export function findExpenses(data: BackupData, query: ExpenseQuery) {
     .filter((tx) => (query.from === undefined || tx.day >= query.from) && (query.to === undefined || tx.day <= query.to))
     .filter((tx) => !category || name.get(tx.categoryId)?.toLowerCase() === category)
     .filter((tx) => !search || tx.note.toLowerCase().includes(search))
+    .filter((tx) => paidWith === undefined || tx.paidWith === paidWith)
     .sort((a, b) => b.day.localeCompare(a.day) || b.createdAt - a.createdAt);
   return {
     count: matches.length,
@@ -83,6 +89,7 @@ export function findExpenses(data: BackupData, query: ExpenseQuery) {
       amount: rupees(tx.amount),
       category: name.get(tx.categoryId) ?? 'Unknown',
       note: tx.note,
+      paidWith: tx.paidWith === '' ? null : tx.paidWith,
       bill: tx.billId === null ? null : (bills.get(tx.billId) ?? null),
     })),
   };

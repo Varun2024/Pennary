@@ -1,8 +1,9 @@
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 
+import { isPayMethod } from '@/lib/pay';
 import type { Bill, BillUnit, Category, Goal, GoalEntry, Iou, Tx } from '@/lib/types';
 
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 const DEFAULT_CATEGORIES: readonly (readonly [name: string, icon: string, color: string])[] = [
   ['Food', 'food', '#D9482B'],
@@ -64,6 +65,7 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
     }
     if (row.user_version < 5) await db.execAsync('ALTER TABLE ious ADD COLUMN owes_me INTEGER NOT NULL DEFAULT 1');
     if (row.user_version < 6) await db.execAsync('CREATE TABLE sms_seen (id TEXT PRIMARY KEY NOT NULL)');
+    if (row.user_version < 7) await db.execAsync("ALTER TABLE transactions ADD COLUMN paid_with TEXT NOT NULL DEFAULT ''");
     await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   });
 }
@@ -127,6 +129,7 @@ type TxRow = {
   created_at: number;
   bill_id: number | null;
   prev_due: string | null;
+  paid_with: string;
 };
 type BillRow = {
   id: number;
@@ -187,6 +190,7 @@ const toTx = (r: TxRow): Tx => ({
   createdAt: r.created_at,
   billId: r.bill_id,
   prevDue: r.prev_due,
+  paidWith: isPayMethod(r.paid_with) ? r.paid_with : '',
 });
 
 const toBill = (r: BillRow): Bill => ({
@@ -216,7 +220,7 @@ function write<T>(work: (db: SQLiteDatabase) => Promise<T>): Promise<T> {
 }
 
 const INSERT_TX =
-  'INSERT INTO transactions (amount, category_id, note, day, created_at, bill_id, prev_due) VALUES (?, ?, ?, ?, ?, ?, ?)';
+  'INSERT INTO transactions (amount, category_id, note, day, created_at, bill_id, prev_due, paid_with) VALUES (?, ?, ?, ?, ?, ?, ?, ?)';
 const CLEAR_NO_SPEND = 'DELETE FROM no_spend_days WHERE day = ?';
 
 /** A spend and a no-spend mark cannot share a day, so the mark is cleared in the same transaction. */
@@ -224,7 +228,7 @@ export function insertTx(tx: NewTx): Promise<number> {
   return write(async (db) => {
     let id = 0;
     await db.withTransactionAsync(async () => {
-      const result = await db.runAsync(INSERT_TX, tx.amount, tx.categoryId, tx.note, tx.day, tx.createdAt, tx.billId, tx.prevDue);
+      const result = await db.runAsync(INSERT_TX, tx.amount, tx.categoryId, tx.note, tx.day, tx.createdAt, tx.billId, tx.prevDue, tx.paidWith);
       id = result.lastInsertRowId;
       await db.runAsync(CLEAR_NO_SPEND, tx.day);
     });
@@ -238,7 +242,7 @@ export function insertSplitTx(tx: NewTx, ious: readonly Omit<Iou, 'id'>[]): Prom
     let txId = 0;
     const iouIds: number[] = [];
     await db.withTransactionAsync(async () => {
-      const result = await db.runAsync(INSERT_TX, tx.amount, tx.categoryId, tx.note, tx.day, tx.createdAt, tx.billId, tx.prevDue);
+      const result = await db.runAsync(INSERT_TX, tx.amount, tx.categoryId, tx.note, tx.day, tx.createdAt, tx.billId, tx.prevDue, tx.paidWith);
       txId = result.lastInsertRowId;
       await db.runAsync(CLEAR_NO_SPEND, tx.day);
       for (const iou of ious) {
@@ -262,7 +266,7 @@ export function insertManyTx(txs: readonly NewTx[]): Promise<number[]> {
     const ids: number[] = [];
     await db.withTransactionAsync(async () => {
       for (const tx of txs) {
-        const result = await db.runAsync(INSERT_TX, tx.amount, tx.categoryId, tx.note, tx.day, tx.createdAt, tx.billId, tx.prevDue);
+        const result = await db.runAsync(INSERT_TX, tx.amount, tx.categoryId, tx.note, tx.day, tx.createdAt, tx.billId, tx.prevDue, tx.paidWith);
         ids.push(result.lastInsertRowId);
         await db.runAsync(CLEAR_NO_SPEND, tx.day);
       }
@@ -275,8 +279,8 @@ export function updateTx(tx: Tx): Promise<void> {
   return write((db) =>
     db.withTransactionAsync(async () => {
       await db.runAsync(
-        'UPDATE transactions SET amount = ?, category_id = ?, note = ?, day = ? WHERE id = ?',
-        tx.amount, tx.categoryId, tx.note, tx.day, tx.id,
+        'UPDATE transactions SET amount = ?, category_id = ?, note = ?, day = ?, paid_with = ? WHERE id = ?',
+        tx.amount, tx.categoryId, tx.note, tx.day, tx.paidWith, tx.id,
       );
       await db.runAsync(CLEAR_NO_SPEND, tx.day);
     }),
@@ -354,7 +358,7 @@ export function payBill(billId: number, nextDue: string, tx: NewTx): Promise<num
   return write(async (db) => {
     let txId = 0;
     await db.withTransactionAsync(async () => {
-      const result = await db.runAsync(INSERT_TX, tx.amount, tx.categoryId, tx.note, tx.day, tx.createdAt, billId, tx.prevDue);
+      const result = await db.runAsync(INSERT_TX, tx.amount, tx.categoryId, tx.note, tx.day, tx.createdAt, billId, tx.prevDue, tx.paidWith);
       txId = result.lastInsertRowId;
       await db.runAsync('UPDATE bills SET next_due = ? WHERE id = ?', nextDue, billId);
       await db.runAsync(CLEAR_NO_SPEND, tx.day);
@@ -449,8 +453,8 @@ export function replaceAll(data: Snapshot): Promise<void> {
       }
       for (const t of data.txs) {
         await db.runAsync(
-          'INSERT INTO transactions (id, amount, category_id, note, day, created_at, bill_id, prev_due) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-          t.id, t.amount, t.categoryId, t.note, t.day, t.createdAt, t.billId, t.prevDue,
+          'INSERT INTO transactions (id, amount, category_id, note, day, created_at, bill_id, prev_due, paid_with) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          t.id, t.amount, t.categoryId, t.note, t.day, t.createdAt, t.billId, t.prevDue, t.paidWith,
         );
       }
       for (const g of data.goals) {

@@ -1,7 +1,7 @@
 import { findExpenses, listBills, listGoals, monthSummary } from './agent';
 import { parseBackup, toBackup, toCsv, type BackupData } from './backup';
 import { billStatus, dueCountBy, dueToRestore, nextDueAfterPay, reservedBy, statusLabel } from './bills';
-import { addDays, addMonthsClamped, cycleOf, cycleRange, diffDays, inPeriod, isDayKey, isStartDay, monthEnd, ordinal, periodLabel, recapName, relativeDay, shiftMonth } from './dates';
+import { addDays, addMonthsClamped, calendarWeeks, cycleOf, cycleRange, diffDays, inPeriod, isDayKey, isStartDay, monthEnd, ordinal, periodLabel, recapName, relativeDay, shiftMonth } from './dates';
 import { categoryLimits } from './budgets';
 import { buildGuessRound, buildRound, roundNice } from './game';
 import {
@@ -17,6 +17,7 @@ import {
 import { parseAddLink } from './link';
 import { mascotSay, moodForScore, type MascotFacts } from './mascot';
 import {
+  compactINR,
   formatINR,
   formatRupees,
   isValidAmount,
@@ -28,6 +29,7 @@ import {
 } from './money';
 import { NOTES, noteForDay } from './notes';
 import { monthRecap } from './recap';
+import { paidWithBreakdown, payLabel } from './pay';
 import { planReminders } from './reminders';
 import { findRepeats, repeatKey } from './repeats';
 import { mergePayments, parseBankSms, parseReceiptText } from './sms';
@@ -48,6 +50,7 @@ const tx = (day: string, rupees: number, categoryId = 1): Tx => ({
   createdAt: 0,
   billId: null,
   prevDue: null,
+  paidWith: '',
 });
 
 const type = (keys: string) =>
@@ -439,7 +442,7 @@ describe('backup', () => {
   const data: BackupData = {
     categories: [{ id: 1, name: 'Food', icon: 'food', color: '#D9482B', archived: false, budget: 2_000_00 }],
     bills: [{ id: 3, name: 'Wifi', amount: 799_00, categoryId: 1, every: 1, unit: 'month', anchorDay: 5, nextDue: '2027-01-05' }],
-    txs: [{ id: 9, amount: 450_50, categoryId: 1, note: 'Lunch, "special"', day: '2026-12-30', createdAt: 5, billId: 3, prevDue: '2026-12-05' }],
+    txs: [{ id: 9, amount: 450_50, categoryId: 1, note: 'Lunch, "special"', day: '2026-12-30', createdAt: 5, billId: 3, prevDue: '2026-12-05', paidWith: 'upi' }],
     goals: [{ id: 2, name: 'Trip', target: 50_000_00, icon: 'plane' }],
     goalEntries: [{ id: 4, goalId: 2, amount: -500_00, day: '2026-12-01' }],
     ious: [{ id: 6, name: 'Asha', amount: 150_00, note: 'Dinner', day: '2026-12-20', settled: false, owesMe: true }],
@@ -498,10 +501,10 @@ describe('backup', () => {
       data.categories,
     );
     const lines = csv.trim().split('\r\n');
-    expect(lines[0]).toBe('Date,Amount (INR),Category,Note,Bill payment');
-    expect(lines[1]).toBe('2026-12-30,450.50,Food,"Lunch, ""special""",Yes');
+    expect(lines[0]).toBe('Date,Amount (INR),Category,Note,Bill payment,Paid with');
+    expect(lines[1]).toBe('2026-12-30,450.50,Food,"Lunch, ""special""",Yes,UPI');
     expect(lines[2]).toContain(`"'=HYPERLINK(""http://x"")"`);
-    expect(lines[2]?.endsWith(',No')).toBe(true);
+    expect(lines[2]?.endsWith(',No,')).toBe(true);
   });
 });
 
@@ -1030,9 +1033,9 @@ describe('agent answers', () => {
       { id: 4, name: 'Gym', amount: 1_000_00, categoryId: 1, every: 1, unit: 'month', anchorDay: 5, nextDue: '2027-01-05' },
     ],
     txs: [
-      { id: 1, amount: 450_50, categoryId: 1, note: 'Lunch at Cafe', day: '2027-01-08', createdAt: 1, billId: null, prevDue: null },
-      { id: 2, amount: 120_00, categoryId: 2, note: 'Metro', day: '2027-01-09', createdAt: 2, billId: null, prevDue: null },
-      { id: 3, amount: 799_00, categoryId: 1, note: '', day: '2026-12-20', createdAt: 0, billId: 3, prevDue: null },
+      { id: 1, amount: 450_50, categoryId: 1, note: 'Lunch at Cafe', day: '2027-01-08', createdAt: 1, billId: null, prevDue: null, paidWith: 'card' },
+      { id: 2, amount: 120_00, categoryId: 2, note: 'Metro', day: '2027-01-09', createdAt: 2, billId: null, prevDue: null, paidWith: 'cash' },
+      { id: 3, amount: 799_00, categoryId: 1, note: '', day: '2026-12-20', createdAt: 0, billId: 3, prevDue: null, paidWith: '' },
     ],
     goals: [{ id: 2, name: 'Trip', target: 50_000_00, icon: 'plane' }],
     goalEntries: [{ id: 4, goalId: 2, amount: 5_000_00, day: '2026-12-01' }, { id: 5, goalId: 2, amount: -500_00, day: '2026-12-02' }],
@@ -1065,7 +1068,7 @@ describe('agent answers', () => {
     expect(findExpenses(data, {}).expenses.map((e) => e.day)).toEqual(['2027-01-09', '2027-01-08', '2026-12-20']);
     expect(findExpenses(data, { from: '2027-01-01', to: '2027-01-08' })).toMatchObject({ count: 1, total: 450.5 });
     expect(findExpenses(data, { category: 'food', limit: 1 })).toMatchObject({ count: 2, total: 1_249.5, shown: 1 });
-    expect(findExpenses(data, { search: 'CAFE' }).expenses).toEqual([{ day: '2027-01-08', amount: 450.5, category: 'Food', note: 'Lunch at Cafe', bill: null }]);
+    expect(findExpenses(data, { search: 'CAFE' }).expenses).toEqual([{ day: '2027-01-08', amount: 450.5, category: 'Food', note: 'Lunch at Cafe', paidWith: 'card', bill: null }]);
     expect(findExpenses(data, { category: 'Food' }).expenses[1]?.bill).toBe('Wifi');
     expect(findExpenses(data, { limit: 0 }).shown).toBe(3);
   });
@@ -1085,7 +1088,7 @@ describe('agent answers', () => {
 });
 
 describe('budget month with a chosen start day', () => {
-  const tx = (id: number, day: string, amount: number, categoryId = 1, billId: number | null = null): Tx => ({ id, amount, categoryId, note: '', day, createdAt: id, billId, prevDue: null });
+  const tx = (id: number, day: string, amount: number, categoryId = 1, billId: number | null = null): Tx => ({ id, amount, categoryId, note: '', day, createdAt: id, billId, prevDue: null, paidWith: '' });
   const txs = [
     tx(1, '2026-12-24', 100_00),
     tx(2, '2026-12-25', 200_00),
@@ -1162,5 +1165,94 @@ describe('budget month with a chosen start day', () => {
     expect(monthSummary(data, undefined, '2027-01-15')).toMatchObject({ month: '2026-12', from: '2026-12-25', to: '2027-01-24', spent: 900, expenseCount: 3 });
     expect(monthSummary(data, '2027-01', '2027-01-15')).toMatchObject({ from: '2027-01-25', spent: 500, safeToSpendToday: null });
     expect(monthSummary({ ...data, settings: { budget: '1000000', budgetStart: '40' } }, undefined, '2027-01-15')).toMatchObject({ month: '2027-01', from: '2027-01-01' });
+  });
+});
+
+describe('calendar view', () => {
+  test('lays a calendar month out in weeks that start on Monday', () => {
+    // 1 January 2027 is a Friday.
+    const weeks = calendarWeeks('2027-01');
+    expect(weeks[0]).toEqual([null, null, null, null, '2027-01-01', '2027-01-02', '2027-01-03']);
+    expect(weeks).toHaveLength(5);
+    expect(weeks[4]).toEqual(['2027-01-25', '2027-01-26', '2027-01-27', '2027-01-28', '2027-01-29', '2027-01-30', '2027-01-31']);
+    expect(weeks.every((week) => week.length === 7)).toBe(true);
+  });
+
+  test('follows a budget month that starts mid-month', () => {
+    const days = calendarWeeks('2026-12', 25).flat().filter((day) => day !== null);
+    expect(days[0]).toBe('2026-12-25');
+    expect(days[days.length - 1]).toBe('2027-01-24');
+    expect(days).toHaveLength(31);
+  });
+
+  test('a month that starts on a Monday has no empty lead', () => {
+    // 1 February 2027 is a Monday, and February 2027 has 28 days: exactly four weeks.
+    const weeks = calendarWeeks('2027-02');
+    expect(weeks).toHaveLength(4);
+    expect(weeks.flat().includes(null)).toBe(false);
+  });
+
+  test('shortens amounts to fit a day cell, rounding down', () => {
+    expect(compactINR(0)).toBe('₹0');
+    expect(compactINR(450_50)).toBe('₹450');
+    expect(compactINR(999_99)).toBe('₹999');
+    expect(compactINR(1_000_00)).toBe('₹1k');
+    expect(compactINR(1_290_00)).toBe('₹1.2k');
+    expect(compactINR(12_900_00)).toBe('₹12k');
+    expect(compactINR(99_999_00)).toBe('₹99k');
+    expect(compactINR(1_00_000_00)).toBe('₹1L');
+    expect(compactINR(1_25_000_00)).toBe('₹1.2L');
+    expect(compactINR(12_50_000_00)).toBe('₹12L');
+  });
+});
+
+describe('paid with', () => {
+  const paid = (day: string, rupees: number, paidWith: Tx['paidWith']): Tx => ({ ...tx(day, rupees), paidWith });
+  const txs = [paid('2027-01-05', 100, 'card'), paid('2027-01-06', 50, 'cash'), paid('2027-01-07', 200, 'card'), paid('2027-01-08', 30, ''), paid('2027-02-01', 999, 'upi')];
+
+  test('totals one month by how it was paid, largest first, untagged last', () => {
+    expect(paidWithBreakdown(txs, '2027-01')).toEqual([
+      { paidWith: 'card', total: 300_00 },
+      { paidWith: 'cash', total: 50_00 },
+      { paidWith: '', total: 30_00 },
+    ]);
+  });
+
+  test('is empty when nothing in the month is tagged', () => {
+    expect(paidWithBreakdown([paid('2027-01-08', 30, '')], '2027-01')).toEqual([]);
+  });
+
+  test('follows the budget month start day', () => {
+    expect(paidWithBreakdown(txs, '2027-01', 25)).toEqual([{ paidWith: 'upi', total: 999_00 }]);
+  });
+
+  test('names each way of paying', () => {
+    expect([payLabel('cash'), payLabel('upi'), payLabel('card'), payLabel('')]).toEqual(['Cash', 'UPI', 'Card', 'Not set']);
+  });
+
+  test('backups keep the tag, accept files without it and reject unknown values', () => {
+    const base = {
+      categories: [{ id: 1, name: 'Food', icon: 'food', color: '#D9482B', archived: false, budget: 0 }],
+      bills: [], goals: [], goalEntries: [], ious: [], noSpendDays: [], settings: {},
+    };
+    const row = { id: 1, amount: 100, categoryId: 1, note: '', day: '2027-01-01', createdAt: 1, billId: null, prevDue: null };
+    const file = (extra: object) => JSON.stringify({ app: 'pennary', version: 1, exportedAt: 'x', data: { ...base, txs: [{ ...row, ...extra }] } });
+    expect(parseBackup(file({ paidWith: 'card' })).txs[0]?.paidWith).toBe('card');
+    expect(parseBackup(file({})).txs[0]?.paidWith).toBe('');
+    expect(() => parseBackup(file({ paidWith: 'cheque' }))).toThrow('an expense is damaged');
+  });
+
+  test('the CSV and the agent answers carry the tag', () => {
+    const categories = [{ id: 1, name: 'Food', icon: 'food', color: '#D9482B', archived: false, budget: 0 }];
+    expect(toCsv([paid('2027-01-05', 100, 'card')], categories)).toContain('2027-01-05,100.00,Food,,No,Card');
+    const data: BackupData = { categories, txs, bills: [], goals: [], goalEntries: [], ious: [], noSpendDays: [], settings: {} };
+    expect(findExpenses(data, { from: '2027-01-07', to: '2027-01-07' }).expenses[0]?.paidWith).toBe('card');
+    expect(findExpenses(data, { paidWith: 'Cash' }).count).toBe(1);
+    expect(() => findExpenses(data, { paidWith: 'cheque' })).toThrow('paidWith must be upi, cash or card');
+    expect(monthSummary(data, '2027-01', '2027-01-10').byPaidWith).toEqual([
+      { paidWith: 'card', spent: 300 },
+      { paidWith: 'cash', spent: 50 },
+      { paidWith: 'not set', spent: 30 },
+    ]);
   });
 });

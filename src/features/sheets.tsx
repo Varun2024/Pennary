@@ -6,8 +6,9 @@ import { cycleLabel, dueToRestore } from '@/lib/bills';
 import { categoryLimits, limitFor } from '@/lib/budgets';
 import { addDays, cycleOf, cycleRange, relativeDay, shortDate, todayKey } from '@/lib/dates';
 import { formatINR, keypadToPaise, paiseToKeypad } from '@/lib/money';
+import { PAY_METHODS, payLabel } from '@/lib/pay';
 import { listNames, parseFriends, parseRupees, splitShares, type Shares } from '@/lib/split';
-import type { Bill, BillUnit, Category, Goal, Tx } from '@/lib/types';
+import type { Bill, BillUnit, Category, Goal, PayMethod, Tx } from '@/lib/types';
 import { CATEGORY_COLORS, space } from '@/theme/tokens';
 import { Button, Chip, Field, InlineError } from '@/ui/kit';
 import { Sheet } from '@/ui/Sheet';
@@ -94,6 +95,9 @@ function CategoryForm({ onSaved, onCancel, cancelLabel, existing }: CategoryForm
   );
 }
 
+/** The paid-with chip steps through these in order: not set, then each way of paying. */
+const PAY_STEPS: readonly PayMethod[] = ['', ...PAY_METHODS];
+
 function ExpenseSheet({ tx, prefill, onClosed }: { tx?: Tx; prefill?: ExpensePrefill; onClosed: () => void }) {
   const markSmsSeen = useStore((s) => s.markSmsSeen);
   const categories = useActiveCategories();
@@ -115,6 +119,10 @@ function ExpenseSheet({ tx, prefill, onClosed }: { tx?: Tx; prefill?: ExpensePre
   const [payer, setPayer] = useState('');
   const [myShareText, setMyShareText] = useState('');
   const addOwedTx = useStore((s) => s.addOwedTx);
+  const rememberPaidWith = useStore((s) => s.rememberPaidWith);
+  // A new expense starts with the tag used last time, so a habitual payer never has to tap it.
+  const lastPaidWith = useStore((s) => s.settings.paidWith);
+  const [paidWith, setPaidWith] = useState(tx ? tx.paidWith : lastPaidWith);
   const addSplitTx = useStore((s) => s.addSplitTx);
 
   const paise = keypadToPaise(amount);
@@ -134,6 +142,14 @@ function ExpenseSheet({ tx, prefill, onClosed }: { tx?: Tx; prefill?: ExpensePre
   const logged = shares ? shares.mine : paise;
   const picked = categories.find((c) => c.id === categoryId);
   const celebrate = useUi((s) => s.celebrate);
+  // One chip that steps through the choices, so the tag adds no height above the keypad.
+  const paidChip = (
+    <Chip
+      label={paidWith === '' ? 'Paid with?' : `Paid with ${payLabel(paidWith)}`}
+      selected={paidWith !== ''}
+      onPress={() => setPaidWith(PAY_STEPS[(PAY_STEPS.indexOf(paidWith) + 1) % PAY_STEPS.length] ?? '')}
+    />
+  );
 
   return (
     <Sheet title={addingCategory ? 'New category' : tx ? 'Edit expense' : 'Add expense'} onClosed={onClosed}>
@@ -154,7 +170,7 @@ function ExpenseSheet({ tx, prefill, onClosed }: { tx?: Tx; prefill?: ExpensePre
             footer={{
               label: tx ? 'Save changes' : shares ? `Save your share ${formatINR(shares.mine)}` : paise > 0 ? `Save ${formatINR(paise)}` : 'Save expense',
               save: () => {
-                const input = { amount: paise, categoryId: categoryId ?? -1, note, day };
+                const input = { amount: paise, categoryId: categoryId ?? -1, note, day, paidWith };
                 if (tx) return updateTx(tx.id, input);
                 if (owing) return addOwedTx(input, payer);
                 if (!splitting) return addTx(input);
@@ -167,6 +183,8 @@ function ExpenseSheet({ tx, prefill, onClosed }: { tx?: Tx; prefill?: ExpensePre
                 : () => {
                     // The bank message this came from is now handled and must not be offered again.
                     if (prefill && prefill.smsId !== '') void markSmsSeen(prefill.smsId).catch(() => undefined);
+                    // Only a convenience for the next expense, so a failure here must not look like a failed save.
+                    void rememberPaidWith(paidWith).catch(() => undefined);
                     celebrate({
                       heading: 'Logged',
                       title: note.trim() === '' ? picked.name : note.trim(),
@@ -188,9 +206,10 @@ function ExpenseSheet({ tx, prefill, onClosed }: { tx?: Tx; prefill?: ExpensePre
             <LimitNote categoryId={categoryId} day={day} />
             <DayStepper day={day} today={today} onChange={setDay} max={today} />
             <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder="What was it for?" maxLength={80} />
-            {tx ? null : (
+            {tx ? <View style={styles.wrap}>{paidChip}</View> : (
               <View style={{ gap: space.sm }}>
                 <View style={styles.wrap}>
+                  {paidChip}
                   <Chip label="Split with friends" selected={splitting} onPress={() => setSplitting(!splitting)} />
                 </View>
                 {splitting ? (

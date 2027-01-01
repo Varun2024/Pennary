@@ -1,13 +1,13 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 
-import { addDays, MAX_START_DAY, ordinal, relativeDay } from '@/lib/dates';
+import { addDays, cycleRange, MAX_START_DAY, monthLabel, ordinal, relativeDay, shiftMonth, shortDate } from '@/lib/dates';
 import { keypadDisplay, keypadPress } from '@/lib/money';
 import type { Category } from '@/lib/types';
 import { CATEGORY_COLORS, radius, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 import { Icon, PICKABLE_ICONS } from '@/ui/Icon';
 import { Keypad } from '@/ui/Keypad';
-import { Tile } from '@/ui/kit';
+import { Chip, Tile } from '@/ui/kit';
 import { Pressy } from '@/ui/Pressy';
 import { Text } from '@/ui/Text';
 
@@ -130,6 +130,33 @@ export function StartDayStepper({ day, onChange }: { day: number; onChange: (day
   );
 }
 
+const MONTHS_SHOWN = 12;
+
+interface MonthChipsProps {
+  /** The running budget month as 'YYYY-MM', and the day of the month it starts on. */
+  thisMonth: string;
+  start: number;
+  /** Months back from the running one. */
+  back: number;
+  onChange: (back: number) => void;
+}
+
+/** Months as named chips, newest first: arrows here read as "go back" rather than "change month". */
+export function MonthChips({ thisMonth, start, back, onChange }: MonthChipsProps) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.months} contentContainerStyle={styles.monthRow}>
+      {Array.from({ length: MONTHS_SHOWN }, (_, i) => i).map((i) => (
+        <Chip
+          key={i}
+          label={i === 0 ? 'This month' : start === 1 ? monthLabel(shiftMonth(thisMonth, -i)) : `From ${shortDate(cycleRange(shiftMonth(thisMonth, -i), start).start)}`}
+          selected={i === back}
+          onPress={() => onChange(i)}
+        />
+      ))}
+    </ScrollView>
+  );
+}
+
 interface LookPickerProps {
   icon: string;
   color: string;
@@ -184,6 +211,8 @@ export function LookPicker({ icon, color, onIcon, onColor }: LookPickerProps) {
 const styles = StyleSheet.create({
   amount: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 6, minHeight: 60 },
   bleed: { marginHorizontal: -space.xl },
+  months: { marginHorizontal: -space.xl, flexGrow: 0 },
+  monthRow: { paddingHorizontal: space.xl, gap: space.sm },
   pickerRow: { paddingHorizontal: space.xl, gap: 2 },
   pick: { alignItems: 'center', gap: 6, width: 68, paddingVertical: space.sm, borderRadius: radius.control, borderWidth: 1.5 },
   newTile: {

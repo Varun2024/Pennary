@@ -9,7 +9,7 @@ It is read-only. It runs on your computer, talks to the agent over stdio, opens 
 | Tool | Answers |
 | --- | --- |
 | `month_summary` | Budget, income, spent, spending by category, money owed between friends. For the running month: safe to spend today and what is held back for bills. |
-| `list_expenses` | Expenses by date range, category or words in the note, with a count and total. |
+| `list_expenses` | Expenses by date range, category, words in the note or how they were paid (`cash`, `upi`, `card`), with a count and total. |
 | `list_bills` | Recurring bills, soonest first, with how late or how soon. |
 | `list_goals` | Savings goals: target, saved, left. |
 

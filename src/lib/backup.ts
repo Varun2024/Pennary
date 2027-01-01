@@ -1,12 +1,13 @@
 import { isDayKey } from './dates';
 import { isValidAmount } from './money';
+import { isPayMethod, payLabel } from './pay';
 import type { Bill, Category, Goal, GoalEntry, Iou, Tx } from './types';
 
 export const BACKUP_VERSION = 1;
 export const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
 const MAX_ROWS = 200_000;
 const MAX_TEXT = 80;
-const SETTING_KEYS = ['budget', 'income', 'theme', 'gameBest', 'gameLastDay', 'gameLastScore', 'welcomed', 'reminders', 'habitDay', 'guessBest', 'dismissedRepeats', 'budgetStart'] as const;
+const SETTING_KEYS = ['budget', 'income', 'theme', 'gameBest', 'gameLastDay', 'gameLastScore', 'welcomed', 'reminders', 'habitDay', 'guessBest', 'dismissedRepeats', 'budgetStart', 'paidWith'] as const;
 
 export type BackupData = {
   categories: Category[];
@@ -96,12 +97,15 @@ export function parseBackup(text: string): BackupData {
     const ok = isId(r.id) && isMoney(r.amount) && isId(r.categoryId) && categoryIds.has(r.categoryId) &&
       isText(r.note) && isDay(r.day) && Number.isInteger(r.createdAt) && (r.createdAt as number) >= 0 &&
       (r.billId === null || (isId(r.billId) && billIds.has(r.billId))) &&
-      (r.prevDue === null || r.prevDue === undefined || isDay(r.prevDue));
+      (r.prevDue === null || r.prevDue === undefined || isDay(r.prevDue)) &&
+      // Backups made before the paid-with tag existed have no such field.
+      (r.paidWith === undefined || isPayMethod(r.paidWith));
     if (!ok) fail('an expense is damaged');
     return {
       id: r.id as number, amount: r.amount as number, categoryId: r.categoryId as number, note: r.note as string,
       day: r.day as string, createdAt: r.createdAt as number, billId: r.billId as number | null,
       prevDue: (r.prevDue as string | null | undefined) ?? null,
+      paidWith: (r.paidWith as Tx['paidWith'] | undefined) ?? '',
     };
   });
   uniqueIds(txs, 'txs');
@@ -155,10 +159,10 @@ function cell(value: string): string {
 /** Expenses as CSV, newest first, amounts in rupees with two decimals. */
 export function toCsv(txs: readonly Tx[], categories: readonly Category[]): string {
   const names = new Map(categories.map((c) => [c.id, c.name]));
-  const lines = ['Date,Amount (INR),Category,Note,Bill payment'];
+  const lines = ['Date,Amount (INR),Category,Note,Bill payment,Paid with'];
   for (const tx of txs) {
     const amount = `${Math.floor(tx.amount / 100)}.${String(tx.amount % 100).padStart(2, '0')}`;
-    lines.push([tx.day, amount, cell(names.get(tx.categoryId) ?? 'Uncategorised'), cell(tx.note), tx.billId === null ? 'No' : 'Yes'].join(','));
+    lines.push([tx.day, amount, cell(names.get(tx.categoryId) ?? 'Uncategorised'), cell(tx.note), tx.billId === null ? 'No' : 'Yes', tx.paidWith === '' ? '' : payLabel(tx.paidWith)].join(','));
   }
   return `${lines.join('\r\n')}\r\n`;
 }

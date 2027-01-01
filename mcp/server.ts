@@ -76,6 +76,7 @@ server.registerTool(
       to: day.optional(),
       category: z.string().optional().describe('Exact category name, any letter case'),
       search: z.string().optional().describe('Text to find in the note'),
+      paidWith: z.enum(['cash', 'upi', 'card']).optional().describe('Only expenses tagged as paid this way. Tagging is optional in the app, so untagged expenses are left out.'),
       limit: z.number().int().min(1).max(500).optional().describe('Rows to return. 50 when left out.'),
     },
     annotations: readOnly,

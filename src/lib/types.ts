@@ -10,6 +10,9 @@ export type Category = {
   budget: number;
 };
 
+/** How an expense was paid. Empty when the person did not say. */
+export type PayMethod = '' | 'cash' | 'upi' | 'card';
+
 export type Tx = {
   id: number;
   amount: number;
@@ -20,6 +23,7 @@ export type Tx = {
   billId: number | null;
   /** For a bill payment: the due date before paying moved it, so deleting the payment can put it back. */
   prevDue: string | null;
+  paidWith: PayMethod;
 };
 
 export type BillUnit = 'day' | 'month';

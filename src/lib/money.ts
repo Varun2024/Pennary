@@ -27,6 +27,15 @@ export function formatRupees(paise: number): string {
   return formatINR(Math.floor(paise / 100) * 100);
 }
 
+/** A short amount for tight spaces such as a calendar cell: ₹450, ₹1.2k, ₹12k, ₹1.2L. Rounds down. */
+export function compactINR(paise: number): string {
+  const rupees = Math.floor(paise / 100);
+  if (rupees < 1_000) return `₹${rupees}`;
+  const [unit, suffix] = rupees < 1_00_000 ? [1_000, 'k'] : [1_00_000, 'L'];
+  const tenths = Math.floor((rupees * 10) / unit);
+  return `₹${tenths >= 100 || tenths % 10 === 0 ? Math.floor(tenths / 10) : tenths / 10}${suffix}`;
+}
+
 export type KeypadKey = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '.' | 'del';
 
 /** Next keypad text after a key press. Text is digits with an optional decimal part, '' when empty. */

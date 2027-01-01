@@ -1,25 +1,26 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { useStore } from '@/data/store';
+import { MonthChips } from '@/features/parts';
 import { categoryOf } from '@/features/TxRow';
 import { categoryLimits, limitFor } from '@/lib/budgets';
-import { addDays, cycleOf, cycleRange, diffDays, inPeriod, monthLabel, periodLabel, recapName, shiftMonth, shortDate } from '@/lib/dates';
+import { addDays, cycleOf, cycleRange, diffDays, inPeriod, periodLabel, recapName, shiftMonth, shortDate } from '@/lib/dates';
 import { categoryBreakdown, dailySeries, keptOfIncome, monthSpend, monthToDateCompare } from '@/lib/insights';
 import { formatINR } from '@/lib/money';
+import { paidWithBreakdown, payLabel } from '@/lib/pay';
 import { radius, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 import { Bars, Donut, Progress, type Slice } from '@/ui/charts';
 import { Icon } from '@/ui/Icon';
-import { Button, Chip, Empty, ScreenHeader, Tile } from '@/ui/kit';
+import { Button, Empty, ScreenHeader, Tile } from '@/ui/kit';
 import { Pressy } from '@/ui/Pressy';
 import { Screen, useToday } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
 import { useUi } from '@/ui/uiStore';
 
 const MAX_SLICES = 5;
-const MONTHS_SHOWN = 12;
 
 export default function Insights() {
   const theme = useTheme();
@@ -54,6 +55,7 @@ export default function Insights() {
   if (rest > 0) slices.push({ key: 'rest', value: rest, color: theme.line });
 
   const limits = categoryLimits(categories, txs, month, start);
+  const paid = paidWithBreakdown(txs, month, start);
   const top = breakdown[0];
   const peak = series.reduce((best, value, index) => (value > (series[best] ?? 0) ? index : best), 0);
   const peakValue = series[peak] ?? 0;
@@ -62,12 +64,9 @@ export default function Insights() {
     <Screen tabbed>
       <ScreenHeader title="Insights" />
 
-      {/* Months as named chips, newest first: arrows here read as "go back" rather than "change month". */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.months} contentContainerStyle={styles.monthRow}>
-        {Array.from({ length: MONTHS_SHOWN }, (_, i) => i).map((i) => (
-          <Chip key={i} label={i === 0 ? 'This month' : start === 1 ? monthLabel(shiftMonth(thisMonth, -i)) : `From ${shortDate(cycleRange(shiftMonth(thisMonth, -i), start).start)}`} selected={i === back} onPress={() => setBack(i)} />
-        ))}
-      </ScrollView>
+      <View style={{ marginBottom: space.lg }}>
+        <MonthChips thisMonth={thisMonth} start={start} back={back} onChange={setBack} />
+      </View>
       <Text variant="heading" accessibilityLiveRegion="polite" style={{ marginBottom: space.md }}>{periodLabel(month, start, true)}</Text>
 
       {total === 0 ? (
@@ -154,6 +153,24 @@ export default function Insights() {
             </View>
           </View>
 
+          {paid.length > 0 ? (
+            <View style={styles.block}>
+              <Text variant="heading">How did you pay?</Text>
+              <View style={{ gap: space.md, marginTop: space.md }}>
+                {paid.map((row) => (
+                  <View key={row.paidWith} style={{ gap: 6 }}>
+                    <View style={styles.legendText}>
+                      <Text variant="bodyStrong" style={{ flex: 1 }}>{payLabel(row.paidWith)}</Text>
+                      <Text variant="caption" color="inkSoft" tabular>{Math.round((row.total / total) * 100)}%</Text>
+                      <Text variant="bodyStrong" tabular>{formatINR(row.total)}</Text>
+                    </View>
+                    <Progress value={row.total / total} color={row.paidWith === '' ? theme.line : theme.ink} />
+                  </View>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
           <View style={[styles.block, styles.panel, { backgroundColor: theme.surface, borderColor: theme.line }]}>
             <Text variant="heading">Which days cost the most?</Text>
             <Text variant="caption" color="inkSoft">
@@ -196,8 +213,6 @@ function Compare({ today }: { today: string }) {
 }
 
 const styles = StyleSheet.create({
-  months: { marginHorizontal: -space.xl, marginBottom: space.lg, flexGrow: 0 },
-  monthRow: { paddingHorizontal: space.xl, gap: space.sm },
   compare: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
   block: { marginTop: space.xxl },
   panel: { padding: space.lg, borderRadius: radius.card, borderWidth: 1, gap: 2 },

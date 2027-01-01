@@ -4,9 +4,10 @@ import { parseBackup } from '@/lib/backup';
 import { dueToRestore, nextDueAfterPay } from '@/lib/bills';
 import { isDayKey, isStartDay, parts, todayKey } from '@/lib/dates';
 import { isValidAmount } from '@/lib/money';
+import { isPayMethod } from '@/lib/pay';
 import { repeatKey } from '@/lib/repeats';
 import { splitShares } from '@/lib/split';
-import type { Bill, BillUnit, Category, Goal, GoalEntry, Iou, ThemePref, Tx } from '@/lib/types';
+import type { Bill, BillUnit, Category, Goal, GoalEntry, Iou, PayMethod, ThemePref, Tx } from '@/lib/types';
 
 import * as db from './db';
 
@@ -43,11 +44,14 @@ export type Settings = {
   backupSavedAt: string;
   /** Bank messages are read on this phone to suggest expenses. */
   smsOn: boolean;
+  /** The paid-with tag of the last expense added by hand, offered again on the next one. */
+  paidWith: PayMethod;
 };
 
 type Status = 'loading' | 'ready' | 'error';
 
-export type TxInput = { amount: number; categoryId: number; note: string; day: string };
+/** `paidWith` left out means not tagged. */
+export type TxInput = { amount: number; categoryId: number; note: string; day: string; paidWith?: PayMethod };
 export type BillInput = { name: string; amount: number; categoryId: number; every: number; unit: BillUnit; nextDue: string };
 
 type State = {
@@ -100,6 +104,7 @@ type State = {
   setSmsOn: (on: boolean) => Promise<void>;
   markSmsSeen: (id: string) => Promise<void>;
   markHabitRead: (day: string) => Promise<void>;
+  rememberPaidWith: (method: PayMethod) => Promise<void>;
   dismissTip: (id: string, day: string) => Promise<void>;
   /** Replaces all data with a backup file's contents. Throws, changing nothing, if the file is not valid. */
   restore: (backupText: string) => Promise<void>;
@@ -110,7 +115,7 @@ type State = {
   recordGame: (score: number) => Promise<void>;
 };
 
-const DEFAULT_SETTINGS: Settings = { budget: 0, budgetStart: 1, income: 0, theme: 'system', gameBest: 0, gameLastDay: '', gameLastScore: 0, welcomed: false, reminders: false, lock: false, habitDay: '', guessBest: 0, dismissedRepeats: [], dismissedTips: [], tipDay: '', backupFolder: '', backupSavedAt: '', smsOn: false };
+const DEFAULT_SETTINGS: Settings = { budget: 0, budgetStart: 1, income: 0, theme: 'system', gameBest: 0, gameLastDay: '', gameLastScore: 0, welcomed: false, reminders: false, lock: false, habitDay: '', guessBest: 0, dismissedRepeats: [], dismissedTips: [], tipDay: '', backupFolder: '', backupSavedAt: '', smsOn: false, paidWith: '' };
 
 /** Settings tied to this phone rather than to the diary, kept through a restore. */
 function deviceSettings(settings: Settings): Record<string, string> {
@@ -161,6 +166,7 @@ function parseSettings(raw: Record<string, string>): Settings {
     backupFolder: raw.backupFolder ?? '',
     backupSavedAt: raw.backupSavedAt ?? '',
     smsOn: raw.smsOn === '1',
+    paidWith: isPayMethod(raw.paidWith) ? raw.paidWith : '',
   };
 }
 
@@ -196,12 +202,14 @@ export const useStore = create<State>((set, get) => {
     if (!get().categories.some((c) => c.id === id)) throw new Error('Pick a category.');
   };
 
-  const cleanTx = (input: TxInput): TxInput => {
+  const cleanTx = (input: TxInput): Required<TxInput> => {
     assertAmount(input.amount);
     assertDay(input.day);
     requireCategory(input.categoryId);
     if (input.day > todayKey()) throw new Error('An expense cannot be in the future.');
-    return { ...input, note: input.note.trim().slice(0, NOTE_MAX) };
+    const paidWith = input.paidWith ?? '';
+    if (!isPayMethod(paidWith)) throw new Error('Pick cash, UPI or card.');
+    return { ...input, note: input.note.trim().slice(0, NOTE_MAX), paidWith };
   };
 
   return {
@@ -402,7 +410,7 @@ export const useStore = create<State>((set, get) => {
       if (!bill) throw new Error('That bill no longer exists.');
       const day = todayKey();
       const nextDue = nextDueAfterPay(bill, day);
-      const row = { amount: bill.amount, categoryId: bill.categoryId, note: bill.name, day, createdAt: Date.now(), billId: id, prevDue: bill.nextDue };
+      const row = { amount: bill.amount, categoryId: bill.categoryId, note: bill.name, day, createdAt: Date.now(), billId: id, prevDue: bill.nextDue, paidWith: '' as const };
       paying.add(id);
       let txId: number;
       try {
@@ -485,6 +493,12 @@ export const useStore = create<State>((set, get) => {
       const dismissedTips = [...new Set([...get().settings.dismissedTips, id])];
       await db.putSettings({ dismissedTips: JSON.stringify(dismissedTips), tipDay: day });
       set((s) => ({ settings: { ...s.settings, dismissedTips, tipDay: day } }));
+    },
+
+    rememberPaidWith: async (method) => {
+      if (method === get().settings.paidWith) return;
+      await db.putSettings({ paidWith: method });
+      set((s) => ({ settings: { ...s.settings, paidWith: method } }));
     },
 
     markHabitRead: async (day) => {

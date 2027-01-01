@@ -102,6 +102,18 @@ export function cycleOf(key: string, startDay = 1): string {
   return Number(key.slice(8, 10)) >= startDay ? month : shiftMonth(month, -1);
 }
 
+/**
+ * The days of a budget month in rows of seven, Monday first, for a calendar grid. Slots before
+ * its first day and after its last are null.
+ */
+export function calendarWeeks(month: string, startDay = 1): (string | null)[][] {
+  const { start, end } = cycleRange(month, startDay);
+  const cells: (string | null)[] = Array.from({ length: (toDate(start).getDay() + 6) % 7 }, () => null);
+  for (let day = start; day <= end; day = addDays(day, 1)) cells.push(day);
+  while (cells.length % 7 !== 0) cells.push(null);
+  return Array.from({ length: cells.length / 7 }, (_, week) => cells.slice(week * 7, week * 7 + 7));
+}
+
 /** 1st, 2nd, 3rd, 4th ... */
 export function ordinal(n: number): string {
   const tens = n % 100;

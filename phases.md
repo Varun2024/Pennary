@@ -69,6 +69,19 @@ Open decision first: which agent, and where it runs (on the phone, or on a compu
 - [ ] Step 3, full MCP with writes: needs the data reachable off the phone, so a small sync service with sign-in. This ends the "no account, no server" promise and needs a security review, so it is the owner's call.
 - [ ] Rules for any write access: adding is allowed; deleting, erasing and restoring always need the person to confirm in the app.
 
+## Phase 7: what everyday users expect (requested by the owner, 2027-01-02)
+
+Trigger: the owner says which item to start. Income entries can be built without accounts; transfers cannot.
+
+- [x] Calendar view on history: a month grid with each day's spend, tap a day to see its expenses (2027-01-02)
+- [x] "Paid with" tag on an expense (UPI, cash, card), remembered from the last one, no balances (2027-01-02). Built in place of accounts for now
+- [ ] Accounts (cash, bank, card, wallet) with running balances: put off until payments are captured automatically (Play Store stage), because balances drift with manual entry
+- [ ] Income entries: dated money coming in, in place of the single monthly income figure
+- [ ] Transfers between accounts, which are never counted as spending or income: only needed once accounts exist
+- [ ] Sync across phones: needs the same sync service as Phase 6 step 3, so decide both together
+- [ ] Shared budget for a household: needs sync first
+- [ ] Autofill without SMS or an account aggregator: test "pay from Pennary" (scan a UPI QR, hand off to the UPI app, log on return) and a payment screenshot watcher on the owner's phone before building either
+
 ## Skipped forever (unless the owner says otherwise)
 
 Accounts and cloud sync, ads, bank account linking, investment tracking, multi-currency.
