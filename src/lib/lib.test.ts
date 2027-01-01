@@ -1,3 +1,4 @@
+import { buyCheck, workTime } from './afford';
 import { findExpenses, listBills, listGoals, monthSummary } from './agent';
 import { parseBackup, toBackup, toCsv, type BackupData } from './backup';
 import { billStatus, dueCountBy, dueToRestore, nextDueAfterPay, reservedBy, statusLabel } from './bills';
@@ -1282,5 +1283,61 @@ describe('home screen touches', () => {
     expect(pennPose('happy', 6).mood).toBe('happy');
     expect(pennPose('worried', 23).mood).toBe('worried');
     expect(pennPose('proud', 23).mood).toBe('proud');
+  });
+});
+
+describe('should I buy it', () => {
+  // ₹700 left today, ₹22,000 left this month, 23 days left: the other 22 days get ₹1,000 each.
+  const safe = { leftToday: 700_00, monthLeft: 22_000_00, daysLeft: 23 };
+
+  test('a price within today fits and leaves the rest', () => {
+    expect(buyCheck(safe, 450_00)).toEqual({ kind: 'fits', leftTodayAfter: 250_00 });
+    expect(buyCheck(safe, 700_00)).toEqual({ kind: 'fits', leftTodayAfter: 0 });
+  });
+
+  test('a price over today but within the month lowers the other days', () => {
+    expect(buyCheck(safe, 2_900_00)).toEqual({ kind: 'stretch', overToday: 2_200_00, otherDays: 22, dailyBefore: 1_000_00, dailyAfter: 868_18 });
+  });
+
+  test('when today is already overspent, all of the price is over today', () => {
+    expect(buyCheck({ ...safe, leftToday: -100_00 }, 500_00)).toMatchObject({ kind: 'stretch', overToday: 500_00 });
+  });
+
+  test('a price beyond what the month has left is over by the difference', () => {
+    expect(buyCheck(safe, 25_000_00)).toEqual({ kind: 'over', overBy: 3_000_00 });
+    expect(buyCheck({ leftToday: -50_00, monthLeft: -200_00, daysLeft: 5 }, 100_00)).toEqual({ kind: 'over', overBy: 300_00 });
+  });
+
+  test('on the last day there are no other days to take it from', () => {
+    expect(buyCheck({ leftToday: 300_00, monthLeft: 500_00, daysLeft: 1 }, 400_00)).toEqual({ kind: 'fits', leftTodayAfter: 100_00 });
+    expect(buyCheck({ leftToday: 300_00, monthLeft: 500_00, daysLeft: 1 }, 600_00)).toEqual({ kind: 'over', overBy: 100_00 });
+  });
+});
+
+describe('cost in hours of work', () => {
+  // ₹35,200 a month over 22 days of 8 hours is ₹200 an hour.
+  const income = 35_200_00;
+
+  test('needs an income and a price', () => {
+    expect(workTime(500_00, 0)).toBeNull();
+    expect(workTime(0, income)).toBeNull();
+  });
+
+  test('small prices are minutes', () => {
+    expect(workTime(10_00, income)).toBe('a few minutes of your work');
+    expect(workTime(70_00, income)).toBe('about 20 minutes of your work');
+  });
+
+  test('prices under a working day are hours, to the half hour', () => {
+    expect(workTime(200_00, income)).toBe('about 1 hour of your work');
+    expect(workTime(500_00, income)).toBe('about 2.5 hours of your work');
+    expect(workTime(620_00, income)).toBe('about 3 hours of your work');
+  });
+
+  test('bigger prices are working days, then months of income', () => {
+    expect(workTime(1_600_00, income)).toBe('about 1 working day');
+    expect(workTime(4_000_00, income)).toBe('about 2.5 working days');
+    expect(workTime(35_200_00, income)).toBe('about 1 month of your income');
+    expect(workTime(50_000_00, income)).toBe('about 1.4 months of your income');
   });
 });

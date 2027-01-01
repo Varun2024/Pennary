@@ -25,7 +25,7 @@ import { Pressy } from '@/ui/Pressy';
 import { RollingNumber } from '@/ui/RollingNumber';
 import { Screen, useToday } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
-import { attempt } from '@/ui/uiStore';
+import { attempt, useUi } from '@/ui/uiStore';
 
 const HERO_OVER = '#FF8A73';
 const UPCOMING_DAYS = 7;
@@ -41,6 +41,7 @@ export default function Today() {
   const noSpendDays = useStore((s) => s.noSpendDays);
   const settings = useStore((s) => s.settings);
   const markNoSpend = useStore((s) => s.markNoSpend);
+  const openSheet = useUi((s) => s.openSheet);
 
   const todayTxs = txs.filter((tx) => tx.day === today);
   const run = streak(checkedInDays(txs, noSpendDays), today);
@@ -96,6 +97,20 @@ export default function Today() {
         <Text variant="caption" color="inkSoft">Penn says</Text>
         <Text variant="bodyStrong">{penn.line}</Text>
       </View>
+
+      <Pressy
+        label="Thinking of buying something? Check what it does to your month"
+        sink={0.98}
+        onPress={() => openSheet({ kind: 'buy' })}
+        style={[styles.game, { backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line, marginTop: space.md }]}
+      >
+        <Icon name="coin" color={theme.ink} size={28} />
+        <View style={{ flex: 1 }}>
+          <Text variant="bodyStrong">Thinking of buying something?</Text>
+          <Text variant="caption" color="inkSoft">Type the price and see what it does to your month</Text>
+        </View>
+        <Icon name="forward" color={theme.ink} size={18} />
+      </Pressy>
 
       <UpdateCard />
       <Reminder today={today} />

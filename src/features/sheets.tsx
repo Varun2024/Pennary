@@ -2,15 +2,19 @@ import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { describeError, useStore } from '@/data/store';
+import { buyCheck, WORK_DAYS, WORK_HOURS, workTime } from '@/lib/afford';
 import { cycleLabel, dueToRestore } from '@/lib/bills';
 import { categoryLimits, limitFor } from '@/lib/budgets';
 import { addDays, cycleOf, cycleRange, relativeDay, shortDate, todayKey } from '@/lib/dates';
-import { formatINR, keypadToPaise, paiseToKeypad } from '@/lib/money';
+import { safeToSpend } from '@/lib/insights';
+import type { Mood } from '@/lib/mascot';
+import { formatINR, formatRupees, keypadToPaise, paiseToKeypad } from '@/lib/money';
 import { PAY_METHODS, payLabel } from '@/lib/pay';
 import { listNames, parseFriends, parseRupees, splitShares, type Shares } from '@/lib/split';
 import type { Bill, BillUnit, Category, Goal, PayMethod, Tx } from '@/lib/types';
 import { CATEGORY_COLORS, space } from '@/theme/tokens';
 import { Button, Chip, Field, InlineError } from '@/ui/kit';
+import { Mascot } from '@/ui/Mascot';
 import { Sheet } from '@/ui/Sheet';
 import { Text } from '@/ui/Text';
 import { useUi, type ExpensePrefill } from '@/ui/uiStore';
@@ -142,6 +146,7 @@ function ExpenseSheet({ tx, prefill, onClosed }: { tx?: Tx; prefill?: ExpensePre
   const logged = shares ? shares.mine : paise;
   const picked = categories.find((c) => c.id === categoryId);
   const celebrate = useUi((s) => s.celebrate);
+  const income = useStore((s) => s.settings.income);
   // One chip that steps through the choices, so the tag adds no height above the keypad.
   const paidChip = (
     <Chip
@@ -192,7 +197,7 @@ function ExpenseSheet({ tx, prefill, onClosed }: { tx?: Tx; prefill?: ExpensePre
                         ? `Your share · you owe ${payer.trim()}`
                         : shares
                           ? `Your share · split with ${listNames(friends)}`
-                          : `${picked.name} · ${relativeDay(day, today)}`,
+                          : [picked.name, relativeDay(day, today), workTime(logged, income)].filter((part) => part !== null).join(' · '),
                       amount: logged,
                       icon: picked.icon,
                       color: picked.color,
@@ -467,6 +472,72 @@ function BudgetSheet({ onClosed }: { onClosed: () => void }) {
   );
 }
 
+/**
+ * A price tried against the budget before buying. Nothing is saved here: it only answers, and
+ * offers to carry the amount into the add-expense sheet if the person goes ahead.
+ */
+function BuySheet({ onClosed }: { onClosed: () => void }) {
+  const txs = useStore((s) => s.txs);
+  const bills = useStore((s) => s.bills);
+  const settings = useStore((s) => s.settings);
+  const openSheet = useUi((s) => s.openSheet);
+  const [amount, setAmount] = useState('');
+  const today = todayKey();
+  const price = keypadToPaise(amount);
+  const hasBudget = settings.budget > 0;
+  const check = hasBudget && price > 0 ? buyCheck(safeToSpend(settings.budget, txs, bills, today, settings.budgetStart), price) : null;
+  const time = workTime(price, settings.income);
+
+  let mood: Mood = 'calm';
+  let title = hasBudget ? 'Type the price.' : 'Set a monthly budget first.';
+  let body = hasBudget ? 'Penn will say what it does to today and to the rest of your month.' : 'Then Penn can say what a price does to the rest of your month.';
+  if (check?.kind === 'fits') {
+    mood = 'happy';
+    title = 'It fits today.';
+    body = `You would still have ${formatRupees(check.leftTodayAfter)} safe to spend today.`;
+  } else if (check?.kind === 'stretch') {
+    title = `${formatRupees(Math.ceil(check.overToday / 100) * 100)} over today's limit.`;
+    body = `It fits the month. The other ${check.otherDays} ${check.otherDays === 1 ? 'day' : 'days'} would get ${formatRupees(check.dailyAfter)} a day, down from ${formatRupees(check.dailyBefore)}.`;
+  } else if (check?.kind === 'over') {
+    mood = 'worried';
+    title = `This takes the month ${formatRupees(Math.ceil(check.overBy / 100) * 100)} over budget.`;
+    body = 'That is after holding back your unpaid bills.';
+  }
+
+  return (
+    <Sheet title="Should I buy it?" onClosed={onClosed}>
+      {() => (
+        <View style={styles.form}>
+          <View style={styles.verdict} accessibilityLiveRegion="polite">
+            <Mascot mood={mood} size={52} interactive={false} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text variant="bodyStrong">{title}</Text>
+              <Text color="inkSoft">{body}</Text>
+              {time ? <Text color="inkSoft">That is {time}.</Text> : null}
+            </View>
+          </View>
+          <AmountPad text={amount} onChange={setAmount} />
+          {time ? (
+            <Text variant="caption" color="inkSoft" center>Work time counts {WORK_DAYS} working days of {WORK_HOURS} hours a month.</Text>
+          ) : settings.income === 0 && hasBudget ? (
+            <Button label="Add my income to see prices as hours of work" kind="quiet" onPress={() => openSheet({ kind: 'income' })} />
+          ) : null}
+          {hasBudget ? (
+            <Button
+              label="I bought it. Log it"
+              kind="quiet"
+              disabled={price === 0}
+              onPress={() => openSheet({ kind: 'expense', prefill: { amount: price, note: '', day: today, smsId: '' } })}
+            />
+          ) : (
+            <Button label="Set my monthly budget" onPress={() => openSheet({ kind: 'budget' })} />
+          )}
+        </View>
+      )}
+    </Sheet>
+  );
+}
+
 function IncomeSheet({ onClosed }: { onClosed: () => void }) {
   const income = useStore((s) => s.settings.income);
   const setIncome = useStore((s) => s.setIncome);
@@ -593,6 +664,8 @@ export function SheetHost() {
       return <GoalEntrySheet goalId={sheet.goalId} onClosed={closeSheet} />;
     case 'budget':
       return <BudgetSheet onClosed={closeSheet} />;
+    case 'buy':
+      return <BuySheet onClosed={closeSheet} />;
     case 'income':
       return <IncomeSheet onClosed={closeSheet} />;
     case 'category':
@@ -605,4 +678,6 @@ export function SheetHost() {
 const styles = StyleSheet.create({
   form: { gap: space.lg, paddingBottom: space.sm },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  // Tall enough for the longest answer, so the keypad does not jump while typing.
+  verdict: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 96 },
 });

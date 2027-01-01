@@ -12,6 +12,7 @@ export type SheetState =
   | { kind: 'goal'; goal?: Goal }
   | { kind: 'goalEntry'; goalId: number }
   | { kind: 'budget' }
+  | { kind: 'buy' }
   | { kind: 'income' }
   | { kind: 'category' }
   | { kind: 'categoryBudget'; categoryId: number };
