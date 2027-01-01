@@ -70,7 +70,7 @@ export default function RootLayout() {
         notify('Pennary could not find a payment amount in what you shared.', 'bad');
         return;
       }
-      openSheet({ kind: 'expense', prefill: { amount: shared.payment.amount, note: shared.payment.merchant, day: todayKey(), smsId: '' } });
+      openSheet({ kind: 'expense', prefill: { amount: shared.payment.amount, note: shared.payment.merchant, day: todayKey(), smsId: '', altAmount: shared.payment.other } });
     };
     void check();
     const subscription = AppState.addEventListener('change', (state) => {

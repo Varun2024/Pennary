@@ -117,6 +117,8 @@ function ExpenseSheet({ tx, prefill, onClosed }: { tx?: Tx; prefill?: ExpensePre
   const [day, setDay] = useState(tx?.day ?? prefill?.day ?? today);
   const [note, setNote] = useState(tx?.note ?? prefill?.note ?? '');
   const [addingCategory, setAddingCategory] = useState(false);
+  // The other reading of a receipt's amount, where the rupee sign may have been read as a 7.
+  const [otherAmount, setOtherAmount] = useState(prefill?.altAmount ?? 0);
   const [splitting, setSplitting] = useState(false);
   const [friendsText, setFriendsText] = useState('');
   const [friendPaid, setFriendPaid] = useState(false);
@@ -147,12 +149,19 @@ function ExpenseSheet({ tx, prefill, onClosed }: { tx?: Tx; prefill?: ExpensePre
   const picked = categories.find((c) => c.id === categoryId);
   const celebrate = useUi((s) => s.celebrate);
   const income = useStore((s) => s.settings.income);
+  const dismissTip = useStore((s) => s.dismissTip);
+  const tipDay = useStore((s) => s.settings.tipDay);
+  const paidKnown = useStore((s) => s.settings.dismissedTips.includes('paidWith'));
   // One chip that steps through the choices, so the tag adds no height above the keypad.
   const paidChip = (
     <Chip
       label={paidWith === '' ? 'Paid with?' : `Paid with ${payLabel(paidWith)}`}
       selected={paidWith !== ''}
-      onPress={() => setPaidWith(PAY_STEPS[(PAY_STEPS.indexOf(paidWith) + 1) % PAY_STEPS.length] ?? '')}
+      onPress={() => {
+        setPaidWith(PAY_STEPS[(PAY_STEPS.indexOf(paidWith) + 1) % PAY_STEPS.length] ?? '');
+        // Tapped once, the chip has explained itself.
+        if (!paidKnown) void dismissTip('paidWith', tipDay).catch(() => undefined);
+      }}
     />
   );
 
@@ -208,6 +217,21 @@ function ExpenseSheet({ tx, prefill, onClosed }: { tx?: Tx; prefill?: ExpensePre
             }}
           >
             <CategoryPicker categories={categories} selectedId={categoryId} onSelect={setCategoryId} onNew={() => setAddingCategory(true)} />
+            {otherAmount > 0 ? (
+              <View style={{ gap: space.xs }}>
+                <Text variant="label" accessibilityLiveRegion="polite">The rupee sign in the image was unclear, so check the amount.</Text>
+                <View style={styles.wrap}>
+                  <Chip
+                    label={`It was ${formatINR(otherAmount)}`}
+                    selected={false}
+                    onPress={() => {
+                      setOtherAmount(paise);
+                      setAmount(paiseToKeypad(otherAmount));
+                    }}
+                  />
+                </View>
+              </View>
+            ) : null}
             <LimitNote categoryId={categoryId} day={day} />
             <DayStepper day={day} today={today} onChange={setDay} max={today} />
             <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder="What was it for?" maxLength={80} />
@@ -217,6 +241,7 @@ function ExpenseSheet({ tx, prefill, onClosed }: { tx?: Tx; prefill?: ExpensePre
                   {paidChip}
                   <Chip label="Split with friends" selected={splitting} onPress={() => setSplitting(!splitting)} />
                 </View>
+                {paidKnown ? null : <Text variant="caption" color="inkSoft">Tap &quot;Paid with?&quot; to mark it as UPI, cash or card. Pennary remembers your choice.</Text>}
                 {splitting ? (
                   <View style={styles.wrap}>
                     <Chip label="I paid" selected={!friendPaid} onPress={() => setFriendPaid(false)} />

@@ -243,7 +243,7 @@ export default function Today() {
 
 /**
  * The habit of the day, as its own dark slip so it cannot be mistaken for a list row.
- * Marking it read folds it down to one line for the rest of the day.
+ * Marking it read removes it for the rest of the day.
  */
 function Habit({ today }: { today: string }) {
   const theme = useTheme();
@@ -251,16 +251,8 @@ function Habit({ today }: { today: string }) {
   const markHabitRead = useStore((s) => s.markHabitRead);
   const note = noteForDay(today);
 
-  if (read) {
-    return (
-      <View style={[styles.habitDone, { backgroundColor: theme.sunken }]}>
-        <Icon name="check" color={theme.good} size={18} />
-        <Text variant="caption" color="inkSoft" style={{ flex: 1 }} numberOfLines={2}>
-          Today&apos;s habit: {note}
-        </Text>
-      </View>
-    );
-  }
+  // Once read, it is gone until tomorrow's habit.
+  if (read) return null;
   return (
     <View style={[styles.habit, { backgroundColor: theme.heroBg }]}>
       <View style={styles.habitHead}>
@@ -396,6 +388,5 @@ const styles = StyleSheet.create({
   habit: { marginTop: space.xxl, padding: space.xl, borderRadius: radius.card, gap: space.md },
   habitHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   habitAction: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 44, alignSelf: 'flex-start', paddingRight: space.lg },
-  habitDone: { marginTop: space.xxl, flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md, borderRadius: radius.control },
   game: { marginTop: space.xl, flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.card },
 });

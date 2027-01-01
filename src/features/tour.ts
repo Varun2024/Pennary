@@ -12,6 +12,7 @@ export function useTipFacts(): TipFacts {
   const bills = useStore((s) => s.bills.length);
   const goals = useStore((s) => s.goals.length);
   const splits = useStore((s) => s.ious.length);
+  const tagged = useStore((s) => s.txs.filter((tx) => tx.paidWith !== '').length);
   const limits = useStore((s) => s.categories.filter((category) => category.budget > 0).length);
   return {
     expenses,
@@ -19,6 +20,7 @@ export function useTipFacts(): TipFacts {
     goals,
     limits,
     splits,
+    tagged,
     hasBudget: settings.budget > 0,
     hasIncome: settings.income > 0,
     remindersOn: settings.reminders,
@@ -45,6 +47,11 @@ export function openFeature(id: TipId): void {
     import: () => router.push('/import'),
     recap: () => router.push('/recap'),
     games: () => router.push('/play'),
+    tear: () => router.navigate('/bills'),
+    paidWith: () => openSheet({ kind: 'expense' }),
+    buy: () => openSheet({ kind: 'buy' }),
+    calendar: () => router.push({ pathname: '/history', params: { view: 'calendar' } }),
+    ring: () => undefined,
     share: () => undefined,
     widget: () => undefined,
   };

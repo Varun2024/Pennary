@@ -4,7 +4,15 @@ import { describeError } from '@/data/store';
 import type { Bill, Goal, Tx } from '@/lib/types';
 
 /** Values to start the add-expense sheet with. `smsId` names the message or notification it came from, or is empty for shared text and links. */
-export type ExpensePrefill = { amount: number; note: string; day: string; smsId: string; categoryId?: number | null };
+export type ExpensePrefill = {
+  amount: number;
+  note: string;
+  day: string;
+  smsId: string;
+  categoryId?: number | null;
+  /** A second reading of the amount from a receipt image, offered as a one-tap switch. */
+  altAmount?: number;
+};
 
 export type SheetState =
   | { kind: 'expense'; tx?: Tx; prefill?: ExpensePrefill }

@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import { PanResponder, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
 import { useStore } from '@/data/store';
 import { turnOnReminders } from '@/features/reminders';
@@ -23,6 +24,8 @@ const STRIP_DAYS = 14;
 /** How far across the card the stub must be dragged before letting go tears it off. */
 const TEAR_AT = 0.35;
 const TEAR_MS = 200;
+/** How far the first stub slides out by itself to show that it can be dragged. */
+const DEMO_PULL = 56;
 
 export default function Bills() {
   const theme = useTheme();
@@ -30,6 +33,8 @@ export default function Bills() {
   const openSheet = useUi((s) => s.openSheet);
   const bills = useStore((s) => s.bills);
   const remindersOn = useStore((s) => s.settings.reminders);
+  // Until a stub has been torn off once, the hint stays and the first bill shows the move.
+  const tearKnown = useStore((s) => s.settings.dismissedTips.includes('tear'));
 
   const start = useStore((s) => s.settings.budgetStart);
   // Bills are held back until the budget month ends, which may not be the calendar month's end.
@@ -77,9 +82,11 @@ export default function Bills() {
             />
           )}
 
-          <Text variant="caption" color="inkSoft" style={{ marginTop: space.xl }}>Paid one? Swipe its stub to the right to tear it off, or tap Mark paid.</Text>
-          <View style={{ gap: space.md, marginTop: space.sm }}>
-            {bills.map((bill) => <BillStub key={bill.id} bill={bill} today={today} />)}
+          {tearKnown ? null : (
+            <Text variant="label" style={{ marginTop: space.xl }}>Paid one? Drag the lower part of its card to the right to tear it off, or tap Mark paid.</Text>
+          )}
+          <View style={{ gap: space.md, marginTop: tearKnown ? space.xl : space.sm }}>
+            {bills.map((bill, index) => <BillStub key={bill.id} bill={bill} today={today} demo={index === 0 && !tearKnown} />)}
           </View>
         </>
       )}
@@ -114,17 +121,28 @@ function DueStrip({ bills, today }: { bills: readonly Bill[]; today: string }) {
   );
 }
 
-function BillStub({ bill, today }: { bill: Bill; today: string }) {
+function BillStub({ bill, today, demo }: { bill: Bill; today: string; /** Slide the stub out once on arrival, to show it can be dragged. */ demo: boolean }) {
   const theme = useTheme();
   const categories = useStore((s) => s.categories);
   const payBill = useStore((s) => s.payBill);
   const deleteBill = useStore((s) => s.deleteBill);
+  const dismissTip = useStore((s) => s.dismissTip);
+  const tipDay = useStore((s) => s.settings.tipDay);
   const openSheet = useUi((s) => s.openSheet);
   const [armed, setArmed] = useState(false);
   const [width, setWidth] = useState(0);
   const reduceMotion = useReducedMotion();
   // How far the stub below the tear line has been pulled to the right, in pixels.
   const pull = useSharedValue(0);
+
+  const demoRef = demo;
+  // Each time the Bills tab is opened, not only the first: the tab stays mounted between visits.
+  useFocusEffect(
+    useCallback(() => {
+      if (!demo || reduceMotion) return;
+      pull.set(withDelay(700, withSequence(withTiming(DEMO_PULL, { duration: 320 }), withDelay(250, withTiming(0, { duration: 260 })))));
+    }, [demo, pull, reduceMotion]),
+  );
 
   const drag = useMemo(() => {
     const pay = async () => {
@@ -145,11 +163,16 @@ function BillStub({ bill, today }: { bill: Bill; today: string }) {
       onMoveShouldSetPanResponder: (_, g) => g.dx > 10 && g.dx > Math.abs(g.dy) * 1.5,
       onPanResponderTerminationRequest: () => false,
       onPanResponderMove: (_, g) => pull.set(Math.max(0, g.dx)),
-      onPanResponderRelease: (_, g) => (width > 0 && g.dx > width * TEAR_AT ? tear() : back()),
+      onPanResponderRelease: (_, g) => {
+        if (width === 0 || g.dx <= width * TEAR_AT) return back();
+        // The gesture has been found, so the hint and the demonstration are no longer needed.
+        if (demoRef) void dismissTip('tear', tipDay).catch(() => undefined);
+        tear();
+      },
       onPanResponderTerminate: back,
     });
     return { tear, handlers: responder.panHandlers };
-  }, [bill.id, bill.name, payBill, pull, reduceMotion, width]);
+  }, [bill.id, bill.name, payBill, pull, reduceMotion, width, demoRef, dismissTip, tipDay]);
 
   const torn = useAnimatedStyle(() => {
     const share = width === 0 ? 0 : Math.min(1, pull.get() / width);

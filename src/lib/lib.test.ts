@@ -878,8 +878,10 @@ describe('parseReceiptText', () => {
 });
 
 describe('nextTip', () => {
-  const fresh: TipFacts = { expenses: 0, hasBudget: false, bills: 0, goals: 0, limits: 0, hasIncome: false, remindersOn: false, backupOn: false, lockOn: false, splits: 0, played: false, canShare: true };
+  const fresh: TipFacts = { expenses: 0, hasBudget: false, bills: 0, goals: 0, limits: 0, hasIncome: false, remindersOn: false, backupOn: false, lockOn: false, splits: 0, tagged: 0, played: false, canShare: true };
   const none = new Set<string>();
+  // The reminders about gestures and small controls, marked as read where a test is about the others.
+  const hints = ['tear', 'paidWith', 'buy', 'ring', 'calendar'];
 
   test('offers the budget first, and nothing else until something is logged', () => {
     expect(nextTip(fresh, none, '', '2026-12-31')?.id).toBe('budget');
@@ -889,16 +891,16 @@ describe('nextTip', () => {
 
   test('skips features already in use and reminders marked as read', () => {
     const using = { ...fresh, expenses: 3, hasBudget: true, bills: 2, limits: 1, goals: 1, splits: 1 };
-    expect(nextTip(using, new Set(['share']), '', '2026-12-31')?.id).toBe('income');
-    expect(nextTip({ ...using, hasIncome: true }, new Set(['share']), '', '2026-12-31')?.id).toBe('reminders');
-    expect(nextTip({ ...using, hasIncome: true, remindersOn: true, backupOn: true, lockOn: true, played: true, canShare: false }, none, '', '2026-12-31')).toBeNull();
+    expect(nextTip(using, new Set(['share', ...hints]), '', '2026-12-31')?.id).toBe('income');
+    expect(nextTip({ ...using, hasIncome: true }, new Set(['share', ...hints]), '', '2026-12-31')?.id).toBe('reminders');
+    expect(nextTip({ ...using, hasIncome: true, remindersOn: true, backupOn: true, lockOn: true, played: true, canShare: false }, new Set(hints), '', '2026-12-31')).toBeNull();
   });
 
   test('features that need some history wait for it, and phone-only ones stay off other devices', () => {
     const settled = { ...fresh, hasBudget: true, bills: 2, limits: 1, goals: 1, splits: 1, hasIncome: true, remindersOn: true, backupOn: true, lockOn: true, played: true, canShare: false };
-    expect(nextTip({ ...settled, expenses: 5 }, none, '', '2026-12-31')?.id).toBe('import');
-    expect(nextTip({ ...settled, expenses: 12 }, new Set(['import']), '', '2026-12-31')?.id).toBe('recap');
-    expect(nextTip({ ...settled, expenses: 12, canShare: true }, new Set(['import', 'share']), '', '2026-12-31')?.id).toBe('widget');
+    expect(nextTip({ ...settled, expenses: 5 }, new Set(hints), '', '2026-12-31')?.id).toBe('import');
+    expect(nextTip({ ...settled, expenses: 12 }, new Set(['import', ...hints]), '', '2026-12-31')?.id).toBe('recap');
+    expect(nextTip({ ...settled, expenses: 12, canShare: true }, new Set(['import', 'share', ...hints]), '', '2026-12-31')?.id).toBe('widget');
   });
 
   test('shows nothing more on a day one was already marked as read', () => {
@@ -912,7 +914,7 @@ describe('nextTip', () => {
     expect(tour.find((item) => item.id === 'budget')?.inUse).toBe(true);
     expect(tour.find((item) => item.id === 'bills')?.inUse).toBe(false);
     expect(tour.find((item) => item.id === 'import')?.inUse).toBeNull();
-    expect(featureTour(fresh)).toHaveLength(14);
+    expect(featureTour(fresh)).toHaveLength(19);
   });
 });
 
@@ -1339,5 +1341,52 @@ describe('cost in hours of work', () => {
     expect(workTime(4_000_00, income)).toBe('about 2.5 working days');
     expect(workTime(35_200_00, income)).toBe('about 1 month of your income');
     expect(workTime(50_000_00, income)).toBe('about 1.4 months of your income');
+  });
+});
+
+describe('reminders for the small controls', () => {
+  const base: TipFacts = { expenses: 4, hasBudget: true, bills: 1, goals: 1, limits: 1, hasIncome: true, remindersOn: true, backupOn: true, lockOn: true, splits: 1, tagged: 0, played: true, canShare: false };
+
+  test('the tear gesture is offered once there is a bill, before anything else', () => {
+    expect(nextTip(base, new Set(), '', '2027-01-02')?.id).toBe('tear');
+    expect(nextTip({ ...base, bills: 0 }, new Set(['bills']), '', '2027-01-02')?.id).toBe('paidWith');
+  });
+
+  test('the paid-with reminder stops once an expense is tagged', () => {
+    expect(nextTip(base, new Set(['tear']), '', '2027-01-02')?.id).toBe('paidWith');
+    expect(nextTip({ ...base, tagged: 1 }, new Set(['tear']), '', '2027-01-02')?.id).toBe('buy');
+    expect(featureTour({ ...base, tagged: 1 }).find((item) => item.id === 'paidWith')?.inUse).toBe(true);
+  });
+
+  test('the price check and the ring wait for a budget, the calendar for a few expenses', () => {
+    const seen = new Set(['tear', 'paidWith']);
+    expect(nextTip({ ...base, hasBudget: false }, new Set([...seen, 'budget']), '', '2027-01-02')?.id).toBe('calendar');
+    expect(nextTip({ ...base, expenses: 2 }, new Set([...seen, 'buy', 'ring']), '', '2027-01-02')).toBeNull();
+    expect(nextTip(base, new Set([...seen, 'buy']), '', '2027-01-02')?.id).toBe('ring');
+  });
+});
+
+describe('a rupee sign read as the digit 7', () => {
+  test('a bare figure starting with 7 is read without it, and the other reading is kept', () => {
+    expect(parseReceiptText('Paid to\nChai Point\n7450\nCompleted')).toEqual({ amount: 450_00, merchant: 'Chai Point', other: 7_450_00 });
+    expect(parseReceiptText('To Ramesh\n71,450.50')).toEqual({ amount: 1_450_50, merchant: 'Ramesh', other: 71_450_50 });
+    expect(parseReceiptText('Payment done\n750')).toEqual({ amount: 50_00, merchant: '', other: 750_00 });
+  });
+
+  test('a 7 that can only be part of the amount is left alone', () => {
+    // "₹,450", "₹050" and "₹" alone are not amounts an app would print.
+    expect(parseReceiptText('Payment done\n7,450')).toEqual({ amount: 7_450_00, merchant: '' });
+    expect(parseReceiptText('Payment done\n7050')).toEqual({ amount: 7_050_00, merchant: '' });
+    expect(parseReceiptText('Payment done\n7')).toEqual({ amount: 7_00, merchant: '' });
+    expect(parseReceiptText('Payment done\n70')).toEqual({ amount: 70_00, merchant: '' });
+  });
+
+  test('a recognised rupee sign settles it, whatever the figure starts with', () => {
+    expect(parseReceiptText('Payment done\n₹7450')).toEqual({ amount: 7_450_00, merchant: '' });
+    expect(parseReceiptText('Payment done\nRs. 750')).toEqual({ amount: 750_00, merchant: '' });
+  });
+
+  test('figures that do not start with 7 have one reading', () => {
+    expect(parseReceiptText('Payment done\n1,450')).toEqual({ amount: 1_450_00, merchant: '' });
   });
 });

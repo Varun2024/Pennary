@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { SectionList, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,7 +31,9 @@ export default function History() {
   const openSheet = useUi((s) => s.openSheet);
 
   const [query, setQuery] = useState('');
-  const [calendar, setCalendar] = useState(false);
+  // The feature guide links straight to the calendar.
+  const { view } = useLocalSearchParams<{ view?: string }>();
+  const [calendar, setCalendar] = useState(view === 'calendar');
   // Months back from the running one, and the day picked in the calendar.
   const [back, setBack] = useState(0);
   const [picked, setPicked] = useState<string | null>(today);
