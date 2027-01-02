@@ -226,7 +226,8 @@ export const useStore = create<State>((set, get) => {
     settings: DEFAULT_SETTINGS,
 
     load: async () => {
-      set({ status: 'loading', error: null });
+      // After a restore or an erase the app is already on screen: reload underneath it, with no blank in between.
+      set((s) => ({ status: s.status === 'ready' ? 'ready' : 'loading', error: null }));
       try {
         const snapshot = await db.loadAll();
         const smsSeen = await db.loadSmsSeen();

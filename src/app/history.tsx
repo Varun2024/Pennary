@@ -104,7 +104,7 @@ export default function History() {
               />
               <View style={styles.monthLine} accessibilityLiveRegion="polite">
                 <Text variant="heading" style={{ flex: 1 }}>{periodLabel(month, start, true)}</Text>
-                <Text variant="heading" tabular>{formatINR(monthTotal)}</Text>
+                <Text variant="heading" tabular color={monthTotal === 0 ? 'inkSoft' : 'ink'}>{monthTotal === 0 ? 'Nothing logged' : formatINR(monthTotal)}</Text>
               </View>
               <MonthGrid month={month} startDay={start} today={today} totals={totals} noSpend={noSpend} selected={picked} onSelect={setPicked} />
             </>
@@ -119,11 +119,13 @@ export default function History() {
       }
       ListEmptyComponent={
         txs.length === 0 ? (
-          <Empty icon="receipt" mascot="sleepy" title="No expenses yet" body="Go back and tap the lime button to log your first one." />
+          <Empty icon="receipt" mascot="sleepy" title="No expenses yet" body="Everything you log is listed here, newest first."
+            action={<Button label="Add your first expense" onPress={() => openSheet({ kind: 'expense' })} style={{ alignSelf: 'stretch', marginTop: space.sm }} />}
+          />
         ) : calendar ? (
           <View style={{ marginTop: space.lg, gap: space.sm }}>
             <Text variant="body" color="inkSoft" center>
-              {picked === null ? 'Tap a day to see what you spent on it.' : noSpend.has(picked) ? `A no-spend day, marked and counted.` : `Nothing logged for ${relativeDay(picked, today).toLowerCase()}.`}
+              {picked === null ? (monthTotal === 0 ? 'Tap a day to add an expense for it.' : 'Tap a day to see what you spent on it.') : noSpend.has(picked) ? `A no-spend day, marked and counted.` : `Nothing logged for ${relativeDay(picked, today).toLowerCase()}.`}
             </Text>
             {picked === null ? null : (
               <Button label="Add an expense for this day" kind="quiet" onPress={() => openSheet({ kind: 'expense', prefill: { amount: 0, note: '', day: picked, smsId: '' } })} />

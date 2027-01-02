@@ -475,9 +475,10 @@ function BudgetSheet({ onClosed }: { onClosed: () => void }) {
           amount={amount}
           setAmount={setAmount}
           footer={{
-            label: 'Set budget',
-            done: 'Budget set',
+            label: budget > 0 && keypadToPaise(amount) === 0 ? 'Remove budget' : 'Set budget',
+            done: keypadToPaise(amount) === 0 ? 'Budget removed' : 'Budget set',
             save: async () => {
+              if (keypadToPaise(amount) === 0 && budget === 0) throw new Error('Type an amount above ₹0.');
               await setBudget(keypadToPaise(amount));
               if (start !== savedStart) await setBudgetStart(start);
             },
@@ -578,7 +579,10 @@ function IncomeSheet({ onClosed }: { onClosed: () => void }) {
           footer={{
             label: 'Set income',
             done: 'Income set',
-            save: () => setIncome(keypadToPaise(amount)),
+            save: async () => {
+              if (keypadToPaise(amount) === 0) throw new Error(income > 0 ? 'Type an amount above ₹0, or use "Remove income" below.' : 'Type an amount above ₹0.');
+              await setIncome(keypadToPaise(amount));
+            },
             remove: income > 0 ? () => setIncome(0) : undefined,
             removeLabel: 'Remove income',
             removed: 'Income removed',

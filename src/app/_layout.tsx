@@ -1,7 +1,7 @@
 import { BricolageGrotesque_600SemiBold, BricolageGrotesque_700Bold } from '@expo-google-fonts/bricolage-grotesque';
 import { HankenGrotesk_400Regular, HankenGrotesk_500Medium, HankenGrotesk_600SemiBold } from '@expo-google-fonts/hanken-grotesk';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, View } from 'react-native';
@@ -25,6 +25,21 @@ import { useIsDark, useTheme } from '@/theme/useTheme';
 import { Button, NoticeHost } from '@/ui/kit';
 import { Text } from '@/ui/Text';
 import { useUi } from '@/ui/uiStore';
+
+/**
+ * Shown in place of a screen that failed to draw. Records are in the database, not on the
+ * screen, so a crash here loses nothing.
+ */
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  const theme = useTheme();
+  return (
+    <View style={{ flex: 1, justifyContent: 'center', padding: space.xl, gap: space.lg, backgroundColor: theme.bg }}>
+      <Text variant="title">This screen hit a problem</Text>
+      <Text color="inkSoft">Your records are safe. Try again, and if it keeps happening, close Pennary and open it again.</Text>
+      <Button label="Try again" onPress={() => void retry()} />
+    </View>
+  );
+}
 
 export default function RootLayout() {
   const theme = useTheme();
@@ -109,9 +124,10 @@ export default function RootLayout() {
           <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.bg }, animation: 'slide_from_right' }} />
         </View>
         {showWelcome ? <Onboarding /> : null}
-        <NoticeHost />
         <SheetHost />
         <SavedHost />
+        {/* Above the sheets, so a message about a sheet that stays open can be read. */}
+        <NoticeHost />
         {lockOn ? <LockGate /> : null}
       </>
     );

@@ -1,6 +1,6 @@
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { describeError } from '@/data/store';
@@ -11,18 +11,28 @@ import { formatINR, keypadToPaise } from '@/lib/money';
 import { parseUpiCode, upiPayLink, type UpiCode, type UpiOutcome } from '@/lib/upi';
 import { radius, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
-import { Button, InlineError, ScreenHeader } from '@/ui/kit';
+import { Button, Chip, InlineError, ScreenHeader } from '@/ui/kit';
 import { Screen } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
 import { useUi } from '@/ui/uiStore';
 
 type Answer = { outcome: UpiOutcome; status: string };
+type CameraState = 'starting' | 'ready' | 'failed';
+
+/** How long the finder waits with nothing found before it offers help. */
+const SLOW_MS = 8000;
 
 const ASK: Record<UpiOutcome, { title: string; body: string }> = {
   paid: { title: 'Your UPI app says it went through.', body: 'Log it so today stays right.' },
-  failed: { title: 'Your UPI app says it did not go through.', body: 'No money should have left. Check the UPI app if you are unsure.' },
+  failed: {
+    title: 'Your UPI app did not take the payment.',
+    body: 'UPI apps often refuse a payment that another app starts, mostly to personal codes. You can still pay by scanning the code inside your UPI app, then come back here and log it.',
+  },
   pending: { title: 'Your UPI app says it is still processing.', body: 'Log it now, or wait and add it once you know.' },
-  unknown: { title: 'Did it go through?', body: 'Your UPI app did not say either way.' },
+  unknown: {
+    title: 'Did it go through?',
+    body: 'Your UPI app did not say either way. If it refused, scan the code inside the UPI app, pay there, then come back here and log it.',
+  },
 };
 
 /**
@@ -39,6 +49,17 @@ export default function ScanToPay() {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [camera, setCamera] = useState<CameraState>('starting');
+  const [cameraTry, setCameraTry] = useState(0);
+  const [torch, setTorch] = useState(false);
+  const [slow, setSlow] = useState(false);
+
+  const scanning = code === null && camera === 'ready';
+  useEffect(() => {
+    if (!scanning) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, [scanning]);
 
   const paise = code?.fixed ? code.amount : keypadToPaise(amount);
   const payee = code ? code.name || code.address : '';
@@ -65,6 +86,10 @@ export default function ScanToPay() {
     setAmount('');
     setAnswer(null);
     setError(null);
+    setWrongCode(false);
+    setSlow(false);
+    setTorch(false);
+    setCamera('starting');
   };
 
   let body;
@@ -79,8 +104,9 @@ export default function ScanToPay() {
         </Text>
         {answer.outcome === 'failed' ? (
           <>
-            <Button label="Try again" onPress={() => setAnswer(null)} />
-            <Button label="It did go through. Log it" kind="quiet" onPress={log} />
+            <Button label="Try a different UPI app" onPress={() => setAnswer(null)} />
+            <Button label={`I paid it in my UPI app. Log ${formatINR(paise, { paise: true })}`} kind="quiet" onPress={log} />
+            <Button label="Leave it" kind="quiet" onPress={() => router.back()} />
           </>
         ) : (
           <>
@@ -106,31 +132,56 @@ export default function ScanToPay() {
         )}
         {code.fixed ? <Text variant="caption" color="inkSoft" center>The code sets this amount.</Text> : null}
         <InlineError text={error} />
-        <Button label={paise > 0 ? `Pay ${formatINR(paise, { paise: true })} in a UPI app` : 'Type the amount'} disabled={paise === 0 || busy} onPress={() => void pay()} />
+        <Button label={busy ? 'Waiting for your UPI app' : paise > 0 ? `Pay ${formatINR(paise, { paise: true })} in a UPI app` : 'Type the amount'} disabled={paise === 0 || busy} onPress={() => void pay()} />
         <Button label="Scan a different code" kind="quiet" onPress={scanAgain} />
       </View>
     );
-  } else if (!permission?.granted) {
+  } else if (permission === null) {
+    body = (
+      <View style={styles.step} accessibilityLiveRegion="polite">
+        <Text color="inkSoft">Checking the camera.</Text>
+      </View>
+    );
+  } else if (!permission.granted) {
     body = (
       <View style={styles.step}>
         <Text variant="title">Scan a UPI code</Text>
         <Text color="inkSoft">
           Pennary reads the code, you type the amount, and your UPI app takes the payment. When you come back it is ready to log. The camera is used only on this screen and nothing is recorded.
         </Text>
-        {permission && !permission.canAskAgain ? (
+        {!permission.canAskAgain ? (
           <Text color="inkSoft">The camera is blocked for Pennary. Allow it in your phone settings, then come back.</Text>
         ) : (
           <Button label="Allow the camera" onPress={() => void requestPermission()} />
         )}
       </View>
     );
+  } else if (camera === 'failed') {
+    body = (
+      <View style={styles.step} accessibilityLiveRegion="polite">
+        <Text variant="title">The camera did not start</Text>
+        <Text color="inkSoft">Another app may be using it. Close that app and try again. You can also pay in your UPI app and add the expense by hand.</Text>
+        <Button
+          label="Try the camera again"
+          onPress={() => {
+            setCamera('starting');
+            setCameraTry((n) => n + 1);
+          }}
+        />
+        <Button label="Add the expense by hand" kind="quiet" onPress={() => { openSheet({ kind: 'expense' }); router.replace('/'); }} />
+      </View>
+    );
   } else {
     body = (
       <View style={styles.step}>
-        <View style={[styles.finder, { borderColor: theme.line }]}>
+        <View style={[styles.finder, { borderColor: theme.line, backgroundColor: theme.sunken }]}>
           <CameraView
+            key={cameraTry}
             style={StyleSheet.absoluteFill}
             facing="back"
+            enableTorch={torch}
+            onCameraReady={() => setCamera('ready')}
+            onMountError={() => setCamera('failed')}
             barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
             onBarcodeScanned={({ data }) => {
               const found = parseUpiCode(data);
@@ -140,8 +191,19 @@ export default function ScanToPay() {
           />
         </View>
         <Text center color="inkSoft" accessibilityLiveRegion="polite">
-          {wrongCode ? 'That code is not a UPI payment code. Point at the one the shop or person uses for UPI.' : 'Point the camera at a UPI QR code.'}
+          {camera === 'starting'
+            ? 'Starting the camera.'
+            : wrongCode
+              ? 'That code is not a UPI payment code. Point at the one the shop or person uses for UPI.'
+              : slow
+                ? 'No code found yet. Hold the phone steady, about a hand away, with the whole code inside the square.'
+                : 'Point the camera at a UPI QR code.'}
         </Text>
+        {camera === 'ready' ? (
+          <View style={styles.tools}>
+            <Chip label={torch ? 'Light on' : 'Light off'} selected={torch} onPress={() => setTorch(!torch)} />
+          </View>
+        ) : null}
       </View>
     );
   }
@@ -157,5 +219,6 @@ export default function ScanToPay() {
 const styles = StyleSheet.create({
   step: { gap: space.lg, marginTop: space.lg },
   payee: { padding: space.lg, borderRadius: radius.card, borderWidth: 1, gap: 2 },
+  tools: { flexDirection: 'row', justifyContent: 'center' },
   finder: { aspectRatio: 1, borderRadius: radius.card, borderWidth: 1, overflow: 'hidden' },
 });

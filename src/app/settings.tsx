@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
 import { useStore } from '@/data/store';
-import { chooseBackupFolder, stopAutoBackup } from '@/features/autoBackup';
+import { backupNow, chooseBackupFolder, stopAutoBackup } from '@/features/autoBackup';
 import { screenshotWatch, turnOffScreenshotWatch, turnOnScreenshotWatch } from '@/features/autofill';
 import { exportBackup, exportCsv, restoreFromPickedFile } from '@/features/backupFiles';
 import { turnOffLock, turnOnLock } from '@/features/lock';
@@ -18,7 +18,7 @@ import type { ThemePref } from '@/lib/types';
 import { radius, space } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 import { Icon } from '@/ui/Icon';
-import { Button, Chip, MadeBy, ScreenHeader, Tile } from '@/ui/kit';
+import { Button, Chip, InlineError, MadeBy, ScreenHeader, Tile } from '@/ui/kit';
 import { Pressy } from '@/ui/Pressy';
 import { Screen } from '@/ui/Screen';
 import { Text } from '@/ui/Text';
@@ -43,8 +43,10 @@ export default function Settings() {
   const [watch, setWatch] = useState(screenshotWatch);
   const limitTotal = categories.reduce((sum, c) => sum + (c.archived ? 0 : c.budget), 0);
   const notify = useUi((s) => s.notify);
+  const backupError = useUi((s) => s.backupError);
   const [restoreArmed, setRestoreArmed] = useState(false);
   const [working, setWorking] = useState(false);
+  const [checking, setChecking] = useState(false);
 
   /** One file job at a time, so a second tap cannot start a second share or restore. */
   const run = async (job: () => Promise<unknown>, done?: string) => {
@@ -132,10 +134,7 @@ export default function Settings() {
             <Chip
               label="Off"
               selected={watch === 'off'}
-              onPress={() => {
-                turnOffScreenshotWatch();
-                setWatch(screenshotWatch());
-              }}
+              onPress={() => void attempt(async () => turnOffScreenshotWatch()).then(() => setWatch(screenshotWatch()))}
             />
           </View>
         </View>
@@ -210,8 +209,8 @@ export default function Settings() {
           Unlock with your fingerprint or screen lock each time Pennary opens.
         </Text>
         <View style={styles.wrap}>
-          <Chip label="On" selected={settings.lock} onPress={() => void (settings.lock ? undefined : attempt(turnOnLock, 'App lock is on'))} />
-          <Chip label="Off" selected={!settings.lock} onPress={() => void (settings.lock ? attempt(turnOffLock, 'App lock is off') : undefined)} />
+          <Chip label="On" selected={settings.lock} onPress={() => void (settings.lock ? undefined : run(turnOnLock, 'App lock is on'))} />
+          <Chip label="Off" selected={!settings.lock} onPress={() => void (settings.lock ? run(turnOffLock, 'App lock is off') : undefined)} />
         </View>
       </View>
 
@@ -280,18 +279,23 @@ export default function Settings() {
             {autoOn
               ? savedAt && !Number.isNaN(savedAt.getTime())
                 ? `Saved to your folder after every change. Last saved ${savedAt.toLocaleString()}.`
-                : 'Saved to your folder after every change.'
+                : 'No backup saved yet. The first one is written after your next change.'
               : 'Keeps a backup file in a folder you choose, so your data survives a reinstall.'}
           </Text>
           <Button
             label={autoOn ? 'Change the backup folder' : 'Choose a backup folder'}
             kind="quiet"
             disabled={working}
-            onPress={() => void run(chooseBackupFolder, 'Automatic backup is on')}
+            onPress={() => void run(async () => { if (await chooseBackupFolder()) notify('Automatic backup is on'); })}
           />
+          <InlineError text={autoOn ? backupError : null} />
+          {autoOn && backupError ? <Button label="Try the backup again" kind="quiet" disabled={working} onPress={() => void run(backupNow, 'Backup saved')} /> : null}
           {autoOn ? <Button label="Turn off automatic backup" kind="danger" style={{ minHeight: 44 }} disabled={working} onPress={() => void run(stopAutoBackup)} /> : null}
         </View>
 
+        {working ? (
+          <Text variant="caption" color="inkSoft" accessibilityLiveRegion="polite">Working on it. Keep Pennary open until this finishes.</Text>
+        ) : null}
         <Button label="Save a backup file" kind="quiet" disabled={working} onPress={() => void run(exportBackup)} />
         <Button label="Export expenses (CSV)" kind="quiet" disabled={working} onPress={() => void run(exportCsv)} />
         <Button
@@ -342,9 +346,13 @@ export default function Settings() {
         <>
           <UpdateCard />
           <Button
-            label="Check for a new version"
+            label={checking ? 'Checking' : 'Check for a new version'}
             kind="quiet"
-            onPress={() => void attempt(async () => { if (!(await checkForUpdate())) notify('You have the latest version'); })}
+            disabled={checking}
+            onPress={() => {
+              setChecking(true);
+              void attempt(async () => { if (!(await checkForUpdate())) notify('You have the latest version'); }).then(() => setChecking(false));
+            }}
           />
         </>
       ) : null}

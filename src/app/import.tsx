@@ -51,6 +51,8 @@ export default function ImportStatement() {
   const [categoryId, setCategoryId] = useState<number | null>(fallback?.id ?? null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The file picker is open. A second one cannot be opened on top of it.
+  const [picking, setPicking] = useState(false);
   // A PDF that asked for its password. The password is used once to open the file and is not kept.
   const [locked, setLocked] = useState<DocumentPickerAsset | null>(null);
   const [password, setPassword] = useState('');
@@ -70,7 +72,7 @@ export default function ImportStatement() {
     } catch (failure: unknown) {
       setLoaded(null);
       if (describeError(failure).includes(PDF_LOCKED)) {
-        setError(locked ? 'That password did not open the file.' : null);
+        setError(secret !== '' ? 'That password did not open the file.' : null);
         setLocked(asset);
       } else {
         setLocked(null);
@@ -82,7 +84,8 @@ export default function ImportStatement() {
   };
 
   const choose = async () => {
-    if (busy) return;
+    if (busy || picking) return;
+    setPicking(true);
     setError(null);
     try {
       const picked = await getDocumentAsync({ type: '*/*', copyToCacheDirectory: true, multiple: false });
@@ -93,6 +96,8 @@ export default function ImportStatement() {
       await open(asset, '');
     } catch (failure: unknown) {
       setError(describeError(failure));
+    } finally {
+      setPicking(false);
     }
   };
 
@@ -145,7 +150,7 @@ export default function ImportStatement() {
           />
           <InlineError text={error} />
           <Button label={busy ? 'Opening' : 'Open statement'} disabled={busy || password === ''} onPress={() => void open(locked, password)} />
-          <Button label="Choose another file" kind="quiet" disabled={busy} onPress={() => void choose()} />
+          <Button label="Choose another file" kind="quiet" disabled={busy || picking} onPress={() => void choose()} />
         </View>
       ) : !loaded ? (
         <View style={{ gap: space.lg }}>
@@ -157,17 +162,31 @@ export default function ImportStatement() {
             PDF, Excel and CSV all work. If your bank offers a choice, Excel or CSV reads most reliably. A scanned PDF cannot be read.
           </Text>
           <InlineError text={error} />
-          <Button label={busy ? 'Reading' : 'Choose a statement'} disabled={busy} onPress={() => void choose()} />
+          <Button label={busy ? 'Reading the statement' : 'Choose a statement'} disabled={busy || picking} onPress={() => void choose()} />
         </View>
       ) : loaded.rows.length === 0 ? (
         <View style={{ gap: space.lg }}>
-          <Empty
-            icon="check"
-            mascot="proud"
-            title="Nothing to add"
-            body={loaded.total === 0 ? 'No money-out lines were found in that file.' : `All ${loaded.total} money-out lines in that statement are already in your diary.`}
-          />
-          <Button label="Choose another file" kind="quiet" onPress={() => void choose()} />
+          {loaded.total === 0 ? (
+            <Empty
+              icon="receipt"
+              mascot="worried"
+              title="No payments could be read"
+              body={
+                loaded.skipped > 0 || loaded.future > 0
+                  ? `${loaded.skipped > 0 ? `${loaded.skipped} ${loaded.skipped === 1 ? 'line' : 'lines'} could not be read. ` : ''}${loaded.future > 0 ? `${loaded.future} dated in the future were left out. ` : ''}If your bank offers Excel or CSV, that reads most reliably.`
+                  : 'No money-out lines were found in that file. A scanned PDF cannot be read. If your bank offers Excel or CSV, try that.'
+              }
+            />
+          ) : (
+            <Empty
+              icon="check"
+              mascot="proud"
+              title="Nothing to add"
+              body={`All ${loaded.total} money-out lines in that statement are already in your diary.${loaded.skipped > 0 ? ` ${loaded.skipped} ${loaded.skipped === 1 ? 'line' : 'lines'} could not be read.` : ''}`}
+            />
+          )}
+          <InlineError text={error} />
+          <Button label={busy ? 'Reading the statement' : 'Choose another file'} kind="quiet" disabled={busy || picking} onPress={() => void choose()} />
         </View>
       ) : (
         <View style={{ gap: space.lg }}>
@@ -207,11 +226,11 @@ export default function ImportStatement() {
           </View>
           <InlineError text={error} />
           <Button
-            label={chosen.length === 0 ? 'Nothing selected' : `Add ${chosen.length} ${chosen.length === 1 ? 'expense' : 'expenses'}, ${formatINR(chosenTotal)}`}
+            label={busy ? 'Adding' : chosen.length === 0 ? 'Nothing selected' : `Add ${chosen.length} ${chosen.length === 1 ? 'expense' : 'expenses'}, ${formatINR(chosenTotal)}`}
             disabled={busy || chosen.length === 0}
             onPress={() => void save()}
           />
-          <Button label="Choose another file" kind="quiet" disabled={busy} onPress={() => void choose()} />
+          <Button label="Choose another file" kind="quiet" disabled={busy || picking} onPress={() => void choose()} />
         </View>
       )}
     </Screen>

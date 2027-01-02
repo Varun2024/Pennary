@@ -53,11 +53,14 @@ export function LockGate() {
   const setLocked = useUi((s) => s.setLocked);
   const notify = useUi((s) => s.notify);
   const [asking, setAsking] = useState(false);
+  // Shown on the cover itself: a notice would be drawn underneath it.
+  const [problem, setProblem] = useState<string | null>(null);
   const leftAt = useRef<number | null>(null);
 
   const unlock = useCallback(async () => {
     if (asking) return;
     setAsking(true);
+    setProblem(null);
     try {
       if (!(await phoneHasLock())) {
         // The phone's lock was removed, so there is nothing left to check against. Locking
@@ -68,8 +71,9 @@ export function LockGate() {
         return;
       }
       if (await confirmOwner('Unlock Pennary')) setLocked(false);
+      else setProblem('Not confirmed. Tap Unlock to try again. After several misses your phone may ask you to wait a little.');
     } catch {
-      notify('Could not check your fingerprint or screen lock. Try again.', 'bad');
+      setProblem('Pennary could not reach your fingerprint or screen lock. Tap Unlock to try again.');
     } finally {
       setAsking(false);
     }
@@ -120,6 +124,11 @@ export function LockGate() {
         <Text color={light.heroSoft} center style={{ marginTop: space.sm }}>
           Use your fingerprint, face or phone screen lock to open your diary.
         </Text>
+        {problem ? (
+          <Text color={dark.bad} center style={{ marginTop: space.md }} accessibilityLiveRegion="polite">
+            {problem}
+          </Text>
+        ) : null}
       </View>
       <Button label={asking ? 'Checking' : 'Unlock'} disabled={asking} onPress={() => void unlock()} />
     </View>

@@ -139,15 +139,19 @@ export function Onboarding() {
       <View style={styles.actions}>
         {step === 'hello' ? (
           <>
-            <Button label="Set up Pennary" onPress={() => go('spend')} />
+            <Button label="Set up Pennary" disabled={busy} onPress={() => go('spend')} />
             <Button label="Skip, take me to the app" kind="quiet" disabled={busy} onPress={() => void finish(false)} />
             <Button
-              label="I have a backup file to restore"
+              label={busy ? 'Restoring' : 'I have a backup file to restore'}
               kind="quiet"
               style={{ minHeight: 44 }}
-              onPress={() => void attempt(async () => {
-                if (await restoreFromPickedFile()) useUi.getState().notify('Backup restored');
-              })}
+              disabled={busy}
+              onPress={() => {
+                setBusy(true);
+                void attempt(async () => {
+                  if (await restoreFromPickedFile()) useUi.getState().notify('Backup restored');
+                }).then(() => setBusy(false));
+              }}
             />
           </>
         ) : null}

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useStore } from '@/data/store';
@@ -19,6 +20,8 @@ export function Suggestions({ today }: { today: string }) {
   const addBill = useStore((s) => s.addBill);
   const dismissRepeat = useStore((s) => s.dismissRepeat);
 
+  // The suggestion being saved, so a second tap cannot add the same bill twice.
+  const [pending, setPending] = useState<string | null>(null);
   const repeats = findRepeats(txs, bills, new Set(dismissed), today);
   if (repeats.length === 0) return null;
 
@@ -38,17 +41,19 @@ export function Suggestions({ today }: { today: string }) {
           </View>
           <View style={styles.actions}>
             <Button
-              label="Track as a bill"
+              label={pending === repeat.key ? 'Adding' : 'Track as a bill'}
               kind="quiet"
               style={styles.action}
-              onPress={() =>
+              disabled={pending !== null}
+              onPress={() => {
+                setPending(repeat.key);
                 void attempt(
                   () => addBill({ name: repeat.name, amount: repeat.amount, categoryId: repeat.categoryId, every: 1, unit: 'month', nextDue: repeat.nextDue }),
                   `${repeat.name} is now tracked as a monthly bill`,
-                )
-              }
+                ).then(() => setPending(null));
+              }}
             />
-            <Button label="Not a bill" kind="danger" style={styles.action} onPress={() => void attempt(() => dismissRepeat(repeat.name, repeat.known ? 0 : repeat.amount))} />
+            <Button label="Not a bill" kind="danger" style={styles.action} disabled={pending !== null} onPress={() => void attempt(() => dismissRepeat(repeat.name, repeat.known ? 0 : repeat.amount))} />
           </View>
         </View>
       ))}

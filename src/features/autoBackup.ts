@@ -2,7 +2,7 @@ import { Directory, File } from 'expo-file-system';
 import { Platform } from 'react-native';
 
 import { loadAll } from '@/data/db';
-import { useStore } from '@/data/store';
+import { describeError, useStore } from '@/data/store';
 import { toBackup } from '@/lib/backup';
 import { useUi } from '@/ui/uiStore';
 
@@ -28,31 +28,62 @@ async function writeBackup(folderUri: string): Promise<void> {
   const file = existingBackup(folder) ?? folder.createFile(AUTO_BACKUP_NAME, 'application/json');
   await file.write(toBackup(data, new Date().toISOString()));
   await useStore.getState().setBackupSaved(new Date().toISOString());
+  useUi.getState().setBackupError(null);
 }
+
+const WRITE_FAILED = 'The backup file could not be written. The folder may have been moved or removed. Choose the backup folder again.';
 
 /**
  * Asks for a folder outside the app (Documents, say) and keeps a backup file there from then on.
  * Files in such a folder survive uninstalling the app, which the app's own storage does not.
  */
-export async function chooseBackupFolder(): Promise<void> {
+export async function chooseBackupFolder(): Promise<boolean> {
   if (Platform.OS === 'web') throw new Error('Automatic backup needs the app on a phone.');
-  const folder = await Directory.pickDirectoryAsync();
+  let folder: Directory;
+  try {
+    folder = await Directory.pickDirectoryAsync();
+  } catch (failure: unknown) {
+    // Backing out of the picker is a choice, not a failure.
+    if (/cancel/i.test(describeError(failure))) return false;
+    throw failure;
+  }
   if (isEmpty() && existingBackup(folder)) {
     throw new Error('That folder already holds a Pennary backup. Use "Restore from a backup file" first, so it is not overwritten.');
   }
+  const before = useStore.getState().settings;
   await useStore.getState().setBackupFolder(folder.uri);
-  if (!isEmpty()) await writeBackup(folder.uri);
+  if (isEmpty()) return true;
+  try {
+    await writeBackup(folder.uri);
+  } catch {
+    // Never leave "on" showing for a folder that could not be written: go back to what was set before.
+    await useStore.getState().setBackupFolder(before.backupFolder);
+    if (before.backupSavedAt !== '') await useStore.getState().setBackupSaved(before.backupSavedAt);
+    throw new Error('Pennary could not write a backup to that folder, so nothing was changed. Pick another folder, such as Documents.');
+  }
+  return true;
+}
+
+/** Writes the backup now. For the "Try again" button after a failed automatic backup. */
+export async function backupNow(): Promise<void> {
+  const folderUri = useStore.getState().settings.backupFolder;
+  if (folderUri === '') throw new Error('Choose a backup folder first.');
+  try {
+    await writeBackup(folderUri);
+  } catch {
+    useUi.getState().setBackupError(WRITE_FAILED);
+    throw new Error(WRITE_FAILED);
+  }
 }
 
 export async function stopAutoBackup(): Promise<void> {
   await useStore.getState().setBackupFolder('');
+  useUi.getState().setBackupError(null);
 }
-
-let warned = false;
 
 /**
  * Rewrites the backup file a few seconds after the data last changed. Returns a stop function.
- * A failure is reported once per launch rather than on every change.
+ * A failure is said once, then stays written in Settings until a backup succeeds.
  */
 export function startAutoBackup(): () => void {
   if (Platform.OS === 'web') return () => undefined;
@@ -67,9 +98,9 @@ export function startAutoBackup(): () => void {
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
       writeBackup(folderUri).catch(() => {
-        if (warned) return;
-        warned = true;
-        useUi.getState().notify('Automatic backup failed. Choose the backup folder again in Settings.', 'bad');
+        const ui = useUi.getState();
+        if (ui.backupError === null) ui.notify('Automatic backup failed. Open Settings to fix it.', 'bad');
+        ui.setBackupError(WRITE_FAILED);
       });
     }, SETTLE_MS);
   });

@@ -167,6 +167,8 @@ export function MadeBy() {
 }
 
 const NOTICE_MS = 3200;
+/** Failures say what to do next, which takes longer to read than a confirmation. */
+const BAD_NOTICE_MS = 7000;
 
 /** Short confirmation or failure message above the tab bar. */
 export function NoticeHost() {
@@ -178,7 +180,7 @@ export function NoticeHost() {
 
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(() => clearNotice(notice.id), NOTICE_MS);
+    const timer = setTimeout(() => clearNotice(notice.id), notice.tone === 'bad' ? BAD_NOTICE_MS : NOTICE_MS);
     return () => clearTimeout(timer);
   }, [notice, clearNotice]);
 

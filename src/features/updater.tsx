@@ -98,9 +98,18 @@ export function UpdateCard() {
           : 'This version has to be installed from its download page. Your records stay as they are.'}
       </Text>
       <InlineError text={error} />
+      {busy ? (
+        <View
+          style={[styles.track, { backgroundColor: theme.sunken }]}
+          accessibilityRole="progressbar"
+          accessibilityValue={{ min: 0, max: 100, now: Math.round((progress ?? 0) * 100) }}
+        >
+          <View style={[styles.fill, { backgroundColor: theme.ink, width: `${Math.round((progress ?? 0) * 100)}%` }]} />
+        </View>
+      ) : null}
       <View style={styles.actions}>
         <Button
-          label={busy ? `Downloading ${Math.round((progress ?? 0) * 100)}%` : canInstall ? 'Download and install' : 'Open download page'}
+          label={busy ? `Downloading ${Math.round((progress ?? 0) * 100)}%` : error ? 'Try the download again' : canInstall ? 'Download and install' : 'Open download page'}
           disabled={busy}
           style={{ flex: 1 }}
           onPress={() => void installUpdate()}
@@ -114,5 +123,7 @@ export function UpdateCard() {
 const styles = StyleSheet.create({
   // The same dashed edge as a reminder: it is a passing notice, not a lasting card.
   card: { padding: space.lg, borderRadius: radius.card, borderWidth: 1.5, borderStyle: 'dashed', gap: space.sm, marginTop: space.lg },
+  track: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  fill: { height: 6, borderRadius: 3 },
   actions: { flexDirection: 'row', gap: space.sm, marginTop: space.xs },
 });

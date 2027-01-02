@@ -67,7 +67,7 @@ export default function Bills() {
           <Text variant="hero" tabular numberOfLines={1} adjustsFontSizeToFit>{formatINR(reserved)}</Text>
           <Text variant="caption" color="inkSoft">
             {dueThisMonth.length === 0
-              ? 'Everything due this month is paid.'
+              ? 'Nothing left to pay this month.'
               : `${dueThisMonth.length} ${dueThisMonth.length === 1 ? 'bill' : 'bills'}, already held back from your daily limit`}
           </Text>
 
@@ -121,6 +121,9 @@ function DueStrip({ bills, today }: { bills: readonly Bill[]; today: string }) {
   );
 }
 
+/** Bills whose stub is on its way off, so a second tap cannot pay the same bill twice. */
+const tearing = new Set<number>();
+
 function BillStub({ bill, today, demo }: { bill: Bill; today: string; /** Slide the stub out once on arrival, to show it can be dragged. */ demo: boolean }) {
   const theme = useTheme();
   const categories = useStore((s) => s.categories);
@@ -149,9 +152,12 @@ function BillStub({ bill, today, demo }: { bill: Bill; today: string; /** Slide 
       await attempt(() => payBill(bill.id), `${bill.name} paid and logged`);
       // Paid or not, a whole stub comes back: the next one due, or the same one after a failure.
       pull.set(reduceMotion ? 0 : withSpring(0, { damping: 16, stiffness: 180 }));
+      tearing.delete(bill.id);
     };
     /** The stub leaves along the tear line, then the payment is logged. */
     const tear = () => {
+      if (tearing.has(bill.id)) return;
+      tearing.add(bill.id);
       tick();
       if (reduceMotion || width === 0) return void pay();
       pull.set(withTiming(width, { duration: TEAR_MS }));

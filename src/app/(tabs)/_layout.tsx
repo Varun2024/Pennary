@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { TabList, Tabs, TabSlot, TabTrigger, type TabTriggerSlotProps } from 'expo-router/ui';
 import { useEffect, type ComponentRef, type Ref } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -6,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
 import { useStore } from '@/data/store';
+import { canScanToPay } from '@/features/autofill';
 import { dayUsed, safeToSpend } from '@/lib/insights';
 import { radius } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
@@ -112,6 +114,17 @@ export default function TabsLayout() {
             {used === null ? null : <DayRing used={used} color={over ? theme.bad : theme.ink} />}
             <Icon name="plus" color={theme.onAccent} size={28} />
           </Pressy>
+          {/* Scanning is a second way into the same action, so it rides on the add button and shows on every tab. */}
+          {canScanToPay() ? (
+            <Pressy
+              label="Scan a UPI code. Pay it and log it in one go"
+              sink={0.9}
+              onPress={() => router.push('/pay')}
+              style={[styles.scan, { backgroundColor: theme.ink, borderColor: theme.surface }]}
+            >
+              <Icon name="scan" color={theme.surface} size={20} />
+            </Pressy>
+          ) : null}
         </View>
         <TabTrigger name="insights" asChild><TabButton icon="chart" label="Insights" /></TabTrigger>
         <TabTrigger name="goals" asChild><TabButton icon="flag" label="Savings" /></TabTrigger>
@@ -134,6 +147,9 @@ const styles = StyleSheet.create({
   addSlot: { width: 76, alignItems: 'center' },
   // Pulled out by the border width, so the ring sits on the border and not inside it.
   ring: { position: 'absolute', top: -RING_WIDTH, left: -RING_WIDTH },
+  // Sits on the add button's upper left, over the last stretch of the ring, which only fills
+  // when the day's limit is nearly spent and the ring has said its piece.
+  scan: { position: 'absolute', top: -54, left: -18, width: 44, height: 44, borderRadius: 22, borderWidth: 3, alignItems: 'center', justifyContent: 'center', elevation: 7 },
   add: {
     width: 64,
     height: 64,

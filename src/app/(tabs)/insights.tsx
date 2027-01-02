@@ -74,7 +74,8 @@ export default function Insights() {
           icon="chart"
           mascot="sleepy"
           title={`Nothing logged ${inPeriod(month, start)}`}
-          body={isCurrent ? 'Add an expense with the lime button and this page starts filling in.' : 'Step to another month, or add a past expense from the lime button.'}
+          body={isCurrent ? 'Add an expense and this page starts filling in.' : 'Step to another month, or add a past expense.'}
+          action={<Button label="Add an expense" onPress={() => openSheet({ kind: 'expense' })} style={{ alignSelf: 'stretch', marginTop: space.sm }} />}
         />
       ) : (
         <>

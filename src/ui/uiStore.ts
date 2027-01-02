@@ -39,6 +39,9 @@ type UiState = {
   saved: SavedSlip | null;
   celebrate: (slip: Omit<SavedSlip, 'id'>) => void;
   clearSaved: (id: number) => void;
+  /** Why the last automatic backup failed, until one succeeds. Shown in Settings. */
+  backupError: string | null;
+  setBackupError: (text: string | null) => void;
   locked: boolean;
   setLocked: (locked: boolean) => void;
   openSheet: (sheet: SheetState) => void;
@@ -55,6 +58,8 @@ export const useUi = create<UiState>((set) => ({
   saved: null,
   celebrate: (slip) => set({ saved: { ...slip, id: ++noticeId } }),
   clearSaved: (id) => set((s) => (s.saved?.id === id ? { saved: null } : s)),
+  backupError: null,
+  setBackupError: (backupError) => set({ backupError }),
   locked: false,
   setLocked: (locked) => set({ locked }),
   openSheet: (sheet) => set({ sheet }),

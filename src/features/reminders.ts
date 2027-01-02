@@ -9,6 +9,7 @@ import { useStore } from '@/data/store';
 import { parts, todayKey } from '@/lib/dates';
 import { planReminders, REMINDER_HOUR } from '@/lib/reminders';
 import type { Bill } from '@/lib/types';
+import { useUi } from '@/ui/uiStore';
 
 const CHANNEL = 'bills';
 const SUPPORTED = Platform.OS !== 'web';
@@ -59,7 +60,13 @@ export async function syncReminders(bills: readonly Bill[], enabled: boolean): P
   await Notifications.cancelAllScheduledNotificationsAsync();
   if (!enabled) return;
   const permission = await Notifications.getPermissionsAsync();
-  if (!permission.granted) return;
+  if (!permission.granted) {
+    // On in the settings but blocked by the phone, as after restoring a backup on a new install.
+    // Saying "on" while nothing can arrive would be the worst answer.
+    await useStore.getState().setReminders(false);
+    useUi.getState().notify('Bill reminders were switched off because notifications are blocked for Pennary. Turn them on again in Settings.', 'bad');
+    return;
+  }
   await ensureChannel();
   for (const reminder of planReminders(bills, todayKey(), new Date().getHours())) {
     const { y, m, d } = parts(reminder.day);
