@@ -62,6 +62,7 @@ const ICONS = {
   ),
   close: (c) => stroke(c, 'M6.5 6.5l11 11M17.5 6.5l-11 11', 2.4),
   back: (c) => stroke(c, 'M14.5 5 8 12l6.5 7', 2.4),
+  scan: (c) => stroke(c, 'M4 8.5V5h3.5M16.5 5H20v3.5M20 15.5V19h-3.5M7.5 19H4v-3.5M8 12h8', 2.2),
   forward: (c) => stroke(c, 'M9.5 5 16 12l-6.5 7', 2.4),
   check: (c) => stroke(c, 'M5 12.5 10 17.5 19 7', 2.6),
   up: (c) => stroke(c, 'M12 19V5.5M6 11l6-6 6 6', 2.4),

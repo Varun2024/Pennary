@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 
 import { describeError } from '@/data/store';
-import type { Bill, Goal, Tx } from '@/lib/types';
+import type { Bill, Goal, PayMethod, Tx } from '@/lib/types';
 
 /** Values to start the add-expense sheet with. `smsId` names the message or notification it came from, or is empty for shared text and links. */
 export type ExpensePrefill = {
@@ -12,6 +12,8 @@ export type ExpensePrefill = {
   categoryId?: number | null;
   /** A second reading of the amount from a receipt image, offered as a one-tap switch. */
   altAmount?: number;
+  /** Set when the way it was paid is already known, as after paying by UPI from Pennary. */
+  paidWith?: PayMethod;
 };
 
 export type SheetState =

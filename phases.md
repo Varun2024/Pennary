@@ -22,7 +22,8 @@ Trigger to advance: owner has logged real expenses for a week and lists what ann
 ## Phase 2: keep the data safe, then remind
 
 - [x] Export to CSV and a JSON backup with restore (built 2026-12-31)
-- [ ] Prove backup and restore on the phone: save a backup, clear the app, restore it
+- [x] Backup confirmed working on the phone by the owner (2027-01-02)
+- [ ] Restore not yet stated as tried: clear the app, then restore from the backup file
 - [x] Bill reminders with local notifications (built 2026-12-31)
 - [ ] See a reminder arrive on the phone
 - [x] App lock using the phone's fingerprint or screen lock (built 2026-12-31, confirmed on the phone)
@@ -36,7 +37,7 @@ Trigger to advance: backup and restore proven on a second install.
 - [x] Payment-app notifications, share to Pennary (text and receipt images, confirmed on the phone), and CSV statement import (built 2026-12-31)
 - [ ] Ship SMS and notification reading through the Play Store, with Google's permission review. On hold by the owner's call. They are switched off in the sideloaded APK because Play Protect blocks installs that declare them
 - [ ] Tune the parser against the owner's real bank messages and notifications
-- [x] Statement import for PDF (PDFBox on the phone, passwords supported) and Excel (SheetJS), built 2026-12-31 for 1.6.0. Not yet tried on the owner's real statements
+- [x] Statement import for PDF (PDFBox on the phone, passwords supported) and Excel (SheetJS), built 2026-12-31 for 1.6.0. Confirmed working by the owner (2027-01-02)
 - [x] Home-screen widget for quick add and safe-to-spend (built 2026-12-31, confirmed on the phone)
 - [x] Subscription detection from repeating amounts (built 2026-12-31, needs no special build)
 
@@ -82,7 +83,7 @@ Trigger: the owner says which item to start. Income entries can be built without
 - [ ] Sync across phones: needs the same sync service as Phase 6 step 3, so decide both together
 - [ ] Shared budget for a household: needs sync first
 - [ ] Five touches picked by the owner are built (2027-01-02): tear to pay, rolling figure, Penn on the Today card, calendar shading with no-spend stamps, budget ring. Still to confirm on the phone: the tear drag and the digit widths
-- [ ] Autofill without SMS or an account aggregator: test "pay from Pennary" (scan a UPI QR, hand off to the UPI app, log on return) and a payment screenshot watcher on the owner's phone before building either
+- [ ] Autofill without SMS or an account aggregator: both routes are in the 1.7.0 test APK (2027-01-03), "Scan and pay" on Today and "Payment screenshots" in Settings. Neither has run on a phone. The owner tries them, then the one that fails is removed
 
 ## Skipped forever (unless the owner says otherwise)
 

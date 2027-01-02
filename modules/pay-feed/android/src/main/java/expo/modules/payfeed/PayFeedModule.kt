@@ -12,6 +12,7 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.encryption.InvalidPasswordException
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -26,6 +27,7 @@ class PayFeedModule : Module() {
 
   private var sharedText: String? = null
   private var sharedImage: Uri? = null
+  private var upiPromise: Promise? = null
 
   /** Takes the text and image out of a "share" intent once, so the same share is never handled twice. */
   private fun capture(intent: Intent?) {
@@ -100,6 +102,41 @@ class PayFeedModule : Module() {
       )
     }
 
+    // Hands a UPI payment link to a UPI app the person picks, and resolves with whatever that
+    // app answers ("Status=SUCCESS&..."), or null when it answers nothing. Pennary never sees
+    // the PIN or moves money: the UPI app shows the payee and asks the person to approve.
+    AsyncFunction("payUpi") { link: String, promise: Promise ->
+      require(link.startsWith("upi://pay?")) { "Only a UPI payment link can be opened." }
+      val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
+      upiPromise?.resolve(null)
+      upiPromise = promise
+      try {
+        activity.startActivityForResult(Intent.createChooser(Intent(Intent.ACTION_VIEW, Uri.parse(link)), "Pay with"), UPI_REQUEST)
+      } catch (e: Exception) {
+        upiPromise = null
+        promise.reject("UPI_OPEN", "No UPI app could be opened.", e)
+      }
+    }
+
+    OnActivityResult { _, payload ->
+      if (payload.requestCode == UPI_REQUEST) {
+        upiPromise?.resolve(payload.data?.getStringExtra("response")?.take(1000))
+        upiPromise = null
+      }
+    }
+
+    // Whether Pennary is watching for screenshots of payments.
+    Function("screenshotWatch") {
+      ScreenshotWatch.isOn(context)
+    }
+
+    // Switches the screenshot watcher on or off. Switching it on again also lines the job back up
+    // after a restart. The photo permission is asked for by the screen before this is called.
+    Function("setScreenshotWatch") { on: Boolean ->
+      require(!on || ScreenshotWatch.supported) { "Watching for screenshots needs Android 10 or newer." }
+      ScreenshotWatch.set(context, on)
+    }
+
     // Whether the person has switched on notification access for Pennary.
     Function("isListening") {
       val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: ""
@@ -121,5 +158,6 @@ class PayFeedModule : Module() {
   }
 }
 
+private const val UPI_REQUEST = 7302
 private const val MAX_PDF_PAGES = 200
 private const val MAX_PDF_CHARS = 2_000_000

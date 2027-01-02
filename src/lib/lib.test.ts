@@ -37,6 +37,7 @@ import { findRepeats, repeatKey } from './repeats';
 import { mergePayments, parseBankSms, parseReceiptText } from './sms';
 import { readSheet } from './sheet';
 import { isNewer, readRelease } from './update';
+import { parseUpiCode, parseUpiResult, upiPayLink } from './upi';
 import { parseCsv, parsePdfStatement, parseStatement, parseStatementAmount, parseStatementDate, parseStatementTable, unloggedRows } from './statement';
 import { listNames, parseFriends, parseRupees, splitShares } from './split';
 import { featureTour, nextTip, type TipFacts } from './tips';
@@ -1388,5 +1389,48 @@ describe('a rupee sign read as the digit 7', () => {
 
   test('figures that do not start with 7 have one reading', () => {
     expect(parseReceiptText('Payment done\n1,450')).toEqual({ amount: 1_450_00, merchant: '' });
+  });
+});
+
+describe('scan to pay', () => {
+  const shop = 'upi://pay?pa=chaipoint@okaxis&pn=Chai%20Point&mc=5812&tr=abc123';
+
+  test('a shop code gives the address and name, and leaves the amount open', () => {
+    expect(parseUpiCode(shop)).toEqual({ address: 'chaipoint@okaxis', name: 'Chai Point', amount: 0, fixed: false, query: 'pa=chaipoint@okaxis&pn=Chai%20Point&mc=5812&tr=abc123' });
+  });
+
+  test('a code with its own amount is fixed and passed on untouched', () => {
+    const code = parseUpiCode('UPI://pay?pa=a.b-c@ybl&pn=Asha+Rao&am=120.50&cu=INR&sign=XyZ');
+    expect(code).toMatchObject({ name: 'Asha Rao', amount: 120_50, fixed: true });
+    expect(upiPayLink(code!, 999_00)).toBe('upi://pay?pa=a.b-c@ybl&pn=Asha+Rao&am=120.50&cu=INR&sign=XyZ');
+  });
+
+  test('anything that is not a UPI payment code is refused', () => {
+    expect(parseUpiCode('https://example.com/pay?pa=a@b')).toBeNull();
+    expect(parseUpiCode('000201010211')).toBeNull();
+    expect(parseUpiCode('upi://pay?pn=No%20Address')).toBeNull();
+    expect(parseUpiCode('upi://pay?pa=not-an-address')).toBeNull();
+    expect(parseUpiCode('upi://pay?pa=a@b&x=' + 'y'.repeat(2100))).toBeNull();
+    expect(parseUpiCode('')).toBeNull();
+  });
+
+  test('a broken name or amount does not spoil a good address', () => {
+    expect(parseUpiCode('upi://pay?pa=shop@upi&pn=%E0%A4%A&am=abc')).toMatchObject({ address: 'shop@upi', amount: 0, fixed: false });
+    expect(parseUpiCode('upi://pay?pa=shop@upi&pn=' + 'n'.repeat(90))?.name).toHaveLength(60);
+  });
+
+  test('the typed amount is added once, with the currency', () => {
+    expect(upiPayLink(parseUpiCode(shop)!, 45_00)).toBe(`${shop}&am=45.00&cu=INR`);
+    expect(upiPayLink(parseUpiCode('upi://pay?pa=shop@upi&am=&cu=INR')!, 12_50)).toBe('upi://pay?pa=shop@upi&cu=INR&am=12.50');
+  });
+
+  test('the answer from the UPI app is read loosely, and silence is unknown', () => {
+    expect(parseUpiResult('txnId=1&responseCode=00&Status=SUCCESS&txnRef=2')).toBe('paid');
+    expect(parseUpiResult('status=Failure')).toBe('failed');
+    expect(parseUpiResult('Status=FAILED&x=1')).toBe('failed');
+    expect(parseUpiResult('Status=SUBMITTED')).toBe('pending');
+    expect(parseUpiResult('txnStatus=SUCCESS')).toBe('unknown');
+    expect(parseUpiResult('')).toBe('unknown');
+    expect(parseUpiResult(null)).toBe('unknown');
   });
 });

@@ -7,6 +7,7 @@ import { useStore } from '@/data/store';
 import { SmsSuggestions } from '@/features/SmsSuggestions';
 import { categoryOf, TxRow } from '@/features/TxRow';
 import { openFeature, useTipFacts } from '@/features/tour';
+import { canScanToPay } from '@/features/autofill';
 import { UpdateCard } from '@/features/updater';
 import { billStatus, statusLabel } from '@/lib/bills';
 import { categoryLimits } from '@/lib/budgets';
@@ -111,6 +112,22 @@ export default function Today() {
         </View>
         <Icon name="forward" color={theme.ink} size={18} />
       </Pressy>
+
+      {canScanToPay() ? (
+        <Pressy
+          label="Scan and pay. Pay a UPI code and log it in one go"
+          sink={0.98}
+          onPress={() => router.push('/pay')}
+          style={[styles.game, { backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line, marginTop: space.sm }]}
+        >
+          <Icon name="scan" color={theme.ink} size={28} />
+          <View style={{ flex: 1 }}>
+            <Text variant="bodyStrong">Scan and pay</Text>
+            <Text variant="caption" color="inkSoft">Pay a UPI code and log it in one go. A trial for now</Text>
+          </View>
+          <Icon name="forward" color={theme.ink} size={18} />
+        </Pressy>
+      ) : null}
 
       <UpdateCard />
       <Reminder today={today} />

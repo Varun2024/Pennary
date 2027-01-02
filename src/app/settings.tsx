@@ -6,6 +6,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 
 import { useStore } from '@/data/store';
 import { chooseBackupFolder, stopAutoBackup } from '@/features/autoBackup';
+import { screenshotWatch, turnOffScreenshotWatch, turnOnScreenshotWatch } from '@/features/autofill';
 import { exportBackup, exportCsv, restoreFromPickedFile } from '@/features/backupFiles';
 import { turnOffLock, turnOnLock } from '@/features/lock';
 import { turnOffReminders, turnOnReminders } from '@/features/reminders';
@@ -39,6 +40,7 @@ export default function Settings() {
   const setSmsOn = useStore((s) => s.setSmsOn);
   // Read on each render: the switch lives in Android's settings, so it can change while Pennary is in the background.
   const access = notificationAccess();
+  const [watch, setWatch] = useState(screenshotWatch);
   const limitTotal = categories.reduce((sum, c) => sum + (c.archived ? 0 : c.budget), 0);
   const notify = useUi((s) => s.notify);
   const [restoreArmed, setRestoreArmed] = useState(false);
@@ -114,6 +116,30 @@ export default function Settings() {
           <Chip label="Off" selected={!settings.reminders} onPress={() => void attempt(turnOffReminders)} />
         </View>
       </View>
+
+      {watch === 'unsupported' ? null : (
+        <View style={styles.section}>
+          <Text variant="heading">Payment screenshots</Text>
+          <Text variant="caption" color="inkSoft">
+            Take a screenshot of a payment and Pennary offers to log it. Screenshots are read on this phone only and none are kept. This is a trial: phones that limit background apps may be slow or miss some.
+          </Text>
+          <View style={styles.wrap}>
+            <Chip
+              label="On"
+              selected={watch === 'on'}
+              onPress={() => void attempt(turnOnScreenshotWatch, 'Pennary will watch for payment screenshots').then(() => setWatch(screenshotWatch()))}
+            />
+            <Chip
+              label="Off"
+              selected={watch === 'off'}
+              onPress={() => {
+                turnOffScreenshotWatch();
+                setWatch(screenshotWatch());
+              }}
+            />
+          </View>
+        </View>
+      )}
 
       {SENSITIVE_SOURCES ? (
       <>

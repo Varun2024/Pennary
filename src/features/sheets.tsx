@@ -128,7 +128,7 @@ function ExpenseSheet({ tx, prefill, onClosed }: { tx?: Tx; prefill?: ExpensePre
   const rememberPaidWith = useStore((s) => s.rememberPaidWith);
   // A new expense starts with the tag used last time, so a habitual payer never has to tap it.
   const lastPaidWith = useStore((s) => s.settings.paidWith);
-  const [paidWith, setPaidWith] = useState(tx ? tx.paidWith : lastPaidWith);
+  const [paidWith, setPaidWith] = useState(tx ? tx.paidWith : prefill?.paidWith ?? lastPaidWith);
   const addSplitTx = useStore((s) => s.addSplitTx);
 
   const paise = keypadToPaise(amount);
